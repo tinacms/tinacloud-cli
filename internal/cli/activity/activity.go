@@ -170,5 +170,5 @@ func ParsePeriod(period string, now time.Time) (string, string, error) {
 		return "", "", fmt.Errorf("unsupported period: %s", period)
 	}
 
-	return from.Format("2006-01-02"), to.Format("2006-01-02"), nil
+	return from.Format(time.DateOnly), to.Format(time.DateOnly), nil
 }
