@@ -273,3 +273,60 @@ func TestParsePeriod(t *testing.T) {
 		t.Error("ParsePeriod(invalid) succeeded, want error")
 	}
 }
+
+func TestCommandSendsFromAndTo(t *testing.T) {
+	setupTokens(t)
+	requests := make(chan *http.Request, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r
+		fmt.Fprint(w, activityResponse)
+	}))
+	defer server.Close()
+	cfg := config.Config{}
+	cfg.TinaCloud.ContentEndpoint = server.URL
+
+	_, err := captureStdout(t, func() error {
+		return Command(cfg).Dispatch([]string{"--from", "2026-10-01", "--to", "2026-10-31"}, nil)
+	})
+	if err != nil {
+		t.Fatalf("Dispatch() = %v", err)
+	}
+
+	r := <-requests
+	if got := r.URL.Query().Get("from"); got != "2026-10-01" {
+		t.Errorf("from = %q, want 2026-10-01", got)
+	}
+	if got := r.URL.Query().Get("to"); got != "2026-10-31" {
+		t.Errorf("to = %q, want 2026-10-31", got)
+	}
+}
+
+func TestCommandRejectsInvalidDateRangeBeforeRequest(t *testing.T) {
+	setupTokens(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("unexpected HTTP request")
+	}))
+	defer server.Close()
+	cfg := config.Config{}
+	cfg.TinaCloud.ContentEndpoint = server.URL
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"period with from", []string{"--period", "today", "--from", "2026-10-01", "--to", "2026-10-31"}, "--period cannot be combined with --from or --to"},
+		{"from without to", []string{"--from", "2026-10-01"}, "--from and --to must be used together"},
+		{"to without from", []string{"--to", "2026-10-31"}, "--from and --to must be used together"},
+		{"invalid from", []string{"--from", "01/10/2026", "--to", "2026-10-31"}, `invalid --from date "01/10/2026"`},
+		{"invalid to", []string{"--from", "2026-10-01", "--to", "Oct 31"}, `invalid --to date "Oct 31"`},
+		{"from after to", []string{"--from", "2026-10-31", "--to", "2026-10-01"}, "--from must not be after --to"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := Command(cfg).Dispatch(tc.args, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Dispatch(%v) = %v, want error containing %q", tc.args, err, tc.want)
+			}
+		})
+	}
+}

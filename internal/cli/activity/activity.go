@@ -27,7 +27,9 @@ type ProjectTotal struct {
 
 func Command(cfg config.Config) *command.Command {
 	flagSet := flag.NewFlagSet("configure", flag.ContinueOnError)
-	var periodFlag = flagSet.String("period", "last-month", "Contribution Period")
+	var periodFlag = flagSet.String("period", "last-month", "Contribution period: today, yesterday, last-7-days, last-30-days, this-week, last-week, this-month, last-month, this-year, or last-year")
+	var fromFlag = flagSet.String("from", "", "Start date (YYYY-MM-DD); must be used with --to")
+	var toFlag = flagSet.String("to", "", "End date (YYYY-MM-DD); must be used with --from")
 	var jsonFlag = flagSet.Bool("json", false, "Print the result as JSON")
 
 	return &command.Command{
@@ -35,7 +37,18 @@ func Command(cfg config.Config) *command.Command {
 		Description: "Display your TinaCloud contributions",
 		Flags:       flagSet,
 		Run: func(args []string) error {
-			out, err := runActivity(cfg, *periodFlag)
+			var periodSet, fromSet, toSet bool
+			flagSet.Visit(func(f *flag.Flag) {
+				periodSet = periodSet || f.Name == "period"
+				fromSet = fromSet || f.Name == "from"
+				toSet = toSet || f.Name == "to"
+			})
+			from, to, err := resolveDateRange(*periodFlag, *fromFlag, *toFlag, periodSet, fromSet, toSet, time.Now())
+			if err != nil {
+				return err
+			}
+
+			out, err := runActivity(cfg, from, to)
 			if *jsonFlag {
 				return utils.WriteJSONResult(out, err)
 			}
@@ -88,18 +101,42 @@ func projectTotals(days []domain.DailyCount) []ProjectTotal {
 	return result
 }
 
-func runActivity(cfg config.Config, period string) (activityJSONOutput, error) {
+func resolveDateRange(period, from, to string, periodSet, fromSet, toSet bool, now time.Time) (string, string, error) {
+	if periodSet && (fromSet || toSet) {
+		return "", "", errors.New("--period cannot be combined with --from or --to")
+	}
+	if fromSet != toSet {
+		return "", "", errors.New("--from and --to must be used together")
+	}
+	if !fromSet {
+		from, to, err := ParsePeriod(period, now)
+		if err != nil {
+			return "", "", fmt.Errorf("failed to parse time period: %w", err)
+		}
+		return from, to, nil
+	}
+
+	fromDate, err := time.Parse(time.DateOnly, from)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid --from date %q: expected YYYY-MM-DD", from)
+	}
+	toDate, err := time.Parse(time.DateOnly, to)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid --to date %q: expected YYYY-MM-DD", to)
+	}
+	if fromDate.After(toDate) {
+		return "", "", errors.New("--from must not be after --to")
+	}
+	return from, to, nil
+}
+
+func runActivity(cfg config.Config, from, to string) (activityJSONOutput, error) {
 	tokens, err := auth.TokensFromCache(cfg)
 	if err != nil {
 		if errors.Is(err, auth.ErrUnauthenticated) || errors.Is(err, httpclient.ErrUnauthorized) {
 			return activityJSONOutput{}, err
 		}
 		return activityJSONOutput{}, fmt.Errorf("failed to initialize auth client: %w", err)
-	}
-
-	from, to, err := ParsePeriod(period, time.Now())
-	if err != nil {
-		return activityJSONOutput{}, fmt.Errorf("failed to parse time period: %w", err)
 	}
 
 	activity, err := requests.GetActivity(cfg.TinaCloud.ContentEndpoint, tokens.AccessToken, to, from)
