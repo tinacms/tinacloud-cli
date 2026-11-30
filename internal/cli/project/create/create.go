@@ -94,10 +94,16 @@ func runCreate(cfg config.Config, openURL func(string) error, allowPrompt bool, 
 		return createJSONOutput{}, fmt.Errorf("failed to initialize auth client: %w", err)
 	}
 
+	ghToken, err := githubToken()
+	if err != nil {
+		return createJSONOutput{}, err
+	}
+
 	body := domain.PostV2ProjectsBody{
-		Name:    projectName,
-		RepoURL: repoURL,
-		SiteURL: siteURL,
+		Name:        projectName,
+		RepoURL:     repoURL,
+		SiteURL:     siteURL,
+		GitHubToken: ghToken,
 	}
 
 	var resp domain.PostV2ProjectResponse

@@ -10,6 +10,7 @@ type PostV2ProjectsBody struct {
 	RepoURL        string `json:"repo_url"`
 	SiteURL        string `json:"site_url"`
 	InstallationID *int64 `json:"installation_id,omitempty"`
+	GitHubToken    string `json:"github_token,omitempty"`
 }
 
 type PostV2ProjectResponse struct {

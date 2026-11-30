@@ -149,7 +149,7 @@ func TestGetTinaCloudUser(t *testing.T) {
 func TestCreateProject(t *testing.T) {
 	server, rec := jsonServer(t, http.StatusOK, `{"created_app":{"id":"22222222-2222-4222-9222-222222222222","name":"Site"}}`)
 
-	body := domain.PostV2ProjectsBody{Name: "Site", RepoURL: "https://github.com/a/b", SiteURL: "https://b.com"}
+	body := domain.PostV2ProjectsBody{Name: "Site", RepoURL: "https://github.com/a/b", SiteURL: "https://b.com", GitHubToken: "gh"}
 	got, err := CreateProject(server.URL, "tok", "11111111-1111-4111-8111-111111111111", body)
 	if err != nil {
 		t.Fatalf("CreateProject() = %v, want nil error", err)
@@ -159,6 +159,9 @@ func TestCreateProject(t *testing.T) {
 	}
 	if !strings.Contains(string(rec.body), `"name":"Site"`) {
 		t.Errorf("request body = %q, want it to contain the marshalled name", rec.body)
+	}
+	if !strings.Contains(string(rec.body), `"github_token":"gh"`) {
+		t.Errorf("request body = %q, want it to contain the github token", rec.body)
 	}
 	if got.CreatedProject.ProjectID != "22222222-2222-4222-9222-222222222222" {
 		t.Errorf("CreateProject() = %+v, want created project ID 22222222-2222-4222-9222-222222222222", got)
