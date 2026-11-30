@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"tina.io/tinacloud-cli/internal/cli/activity"
 	"tina.io/tinacloud-cli/internal/cli/auth"
 	"tina.io/tinacloud-cli/internal/cli/configure"
 	"tina.io/tinacloud-cli/internal/cli/org"
@@ -48,6 +49,7 @@ func (s *State) rootCommand(version string) *command.Command {
 			org.Command(s.config),
 			project.Command(s.config),
 			configure.Command(s.config, s.Track),
+			activity.Command(s.config),
 		},
 	}
 
