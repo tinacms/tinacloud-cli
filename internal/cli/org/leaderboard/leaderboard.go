@@ -106,22 +106,10 @@ func Command(cfg config.Config) *command.Command {
 }
 
 func periodDates(period string, now time.Time) (string, string, error) {
-	parsedPeriod, err := domain.LeaderboardPeriodFromString(period)
-	if err != nil {
+	if _, err := domain.LeaderboardPeriodFromString(period); err != nil {
 		return "", "", err
 	}
-	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-	end := now
-	switch parsedPeriod {
-	case domain.LastMonth:
-		end = start.AddDate(0, 0, -1)
-		start = start.AddDate(0, -1, 0)
-	case domain.ThreeMonths:
-		start = start.AddDate(0, -2, 0)
-	case domain.TwelveMonths:
-		start = start.AddDate(0, -11, 0)
-	}
-	return start.Format(time.DateOnly), end.Format(time.DateOnly), nil
+	return utils.PeriodRange(period, now)
 }
 
 func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, orgID, tinaDir, to, from string) (leaderboardJSONOutput, error) {

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -172,64 +173,11 @@ func runActivity(cfg config.Config, from, to string) (activityJSONOutput, string
 	}, tokens.AccessToken, nil
 }
 
+var activityPeriods = []string{"today", "yesterday", "last-7-days", "last-30-days", "this-week", "last-week", "this-month", "last-month", "this-year", "last-year"}
+
 func ParsePeriod(period string, now time.Time) (string, string, error) {
-	now = now.UTC()
-	today := time.Date(
-		now.Year(),
-		now.Month(),
-		now.Day(),
-		0, 0, 0, 0,
-		now.Location(),
-	)
-
-	var from, to time.Time
-
-	switch period {
-	case "today":
-		from = today
-		to = today
-
-	case "yesterday":
-		from = today.AddDate(0, 0, -1)
-		to = from
-
-	case "last-7-days":
-		from = today.AddDate(0, 0, -6)
-		to = today
-
-	case "last-30-days":
-		from = today.AddDate(0, 0, -29)
-		to = today
-
-	case "this-week":
-		from = today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
-		to = today
-
-	case "last-week":
-		thisMonday := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
-		from = thisMonday.AddDate(0, 0, -7)
-		to = thisMonday.AddDate(0, 0, -1)
-
-	case "this-month":
-		from = time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location())
-		to = today
-
-	case "last-month":
-		firstOfThisMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location())
-		from = firstOfThisMonth.AddDate(0, -1, 0)
-		to = firstOfThisMonth.AddDate(0, 0, -1)
-
-	case "this-year":
-		from = time.Date(today.Year(), time.January, 1, 0, 0, 0, 0, today.Location())
-		to = today
-
-	case "last-year":
-		from = time.Date(today.Year()-1, time.January, 1, 0, 0, 0, 0, today.Location())
-		to = time.Date(today.Year()-1, time.December, 31, 0, 0, 0, 0, today.Location())
-
-	default:
+	if !slices.Contains(activityPeriods, period) {
 		return "", "", fmt.Errorf("unsupported period: %s", period)
 	}
-
-	return from.Format(time.DateOnly), to.Format(time.DateOnly), nil
+	return utils.PeriodRange(period, now)
 }
