@@ -96,8 +96,10 @@ When enabled, the CLI sends:
   letters, digits, and hyphens, starting with a letter. Flag values and
   unexpected arguments are not sent. These are reported in place of a
   failed-command event.
-- A help-viewed event with the command path and whether help was requested
-  with `-h` or `--help` or shown because the command needed more input.
+- A help-viewed event with the command path and whether help was requested with
+  `-h`, `--h`, `-help` or `--help`. `explicit` is false in three different
+  situations: a bare `tinacloud`, a command group given no subcommand, and a
+  command that needed more input.
 
 Events are associated with the signed-in TinaCloud user when available;
 otherwise, they use a random ID for that CLI invocation.
