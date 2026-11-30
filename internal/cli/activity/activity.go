@@ -47,6 +47,9 @@ func Command(cfg config.Config) *command.Command {
 			})
 			from, to, err := resolveDateRange(*periodFlag, *fromFlag, *toFlag, periodSet, fromSet, toSet, time.Now())
 			if err != nil {
+				if *jsonFlag {
+					return utils.WriteJSONResult(nil, err)
+				}
 				return err
 			}
 

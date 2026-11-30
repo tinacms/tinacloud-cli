@@ -16,6 +16,7 @@ import (
 	"tina.io/tinacloud-cli/internal/auth"
 	"tina.io/tinacloud-cli/internal/config"
 	"tina.io/tinacloud-cli/internal/domain"
+	"tina.io/tinacloud-cli/internal/utils"
 )
 
 const activityResponse = `{
@@ -328,6 +329,56 @@ func TestCommandRejectsInvalidDateRangeBeforeRequest(t *testing.T) {
 			err := Command(cfg).Dispatch(tc.args, nil)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("Dispatch(%v) = %v, want error containing %q", tc.args, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestCommandReturnsDateRangeErrorsAsJSON(t *testing.T) {
+	setupTokens(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("unexpected HTTP request")
+	}))
+	defer server.Close()
+	cfg := config.Config{}
+	cfg.TinaCloud.ContentEndpoint = server.URL
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"invalid period", []string{"--json", "--period", "next-week"}, "failed to parse time period: unsupported period: next-week"},
+		{"from without to", []string{"--json", "--from", "2026-10-01"}, "--from and --to must be used together"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stderr, err := os.CreateTemp(t.TempDir(), "stderr")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stderr.Close()
+			original := os.Stderr
+			os.Stderr = stderr
+			err = Command(cfg).Dispatch(tc.args, nil)
+			os.Stderr = original
+
+			var outputErr *utils.OutputError
+			if !errors.As(err, &outputErr) {
+				t.Errorf("Dispatch(%v) = %v, want *utils.OutputError", tc.args, err)
+			}
+
+			data, readErr := os.ReadFile(stderr.Name())
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			var got struct {
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatalf("stderr is not JSON: %v\n%s", err, data)
+			}
+			if got.Error != tc.want {
+				t.Errorf("error = %q, want %q", got.Error, tc.want)
 			}
 		})
 	}
