@@ -32,6 +32,12 @@ Create a new TinaCloud project.
   * `--no-input`:
     Fail instead of prompting for GitHub App installation.
 
+## ENVIRONMENT
+
+  * `GITHUB_TOKEN`, `GH_TOKEN`:
+    GitHub token TinaCloud uses to check you can push to the repo. When
+    neither is set, the token from `gh auth token` is used.
+
 ## EXAMPLES
 
 	$ tinacloud project create \

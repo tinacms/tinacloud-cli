@@ -10,6 +10,9 @@ type PostV2ProjectsBody struct {
 	RepoURL        string `json:"repo_url"`
 	SiteURL        string `json:"site_url"`
 	InstallationID *int64 `json:"installation_id,omitempty"`
+	// GitHubToken lets the identity service check the user can push to the
+	// repo. Never log or print it.
+	GitHubToken string `json:"github_token,omitempty"`
 }
 
 type PostV2ProjectResponse struct {
