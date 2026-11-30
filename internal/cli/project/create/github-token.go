@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-var errNoGitHubToken = errors.New("a GitHub token is required to verify repo access: set GH_TOKEN or GITHUB_TOKEN")
+var errNoGitHubToken = errors.New("a personal GitHub token is required to verify repo access: set GH_TOKEN or GITHUB_TOKEN")
 
 // NOTE: [30 Nov 2026] EK - The dashboard sends a TinaCloud GitHub App user
 // token, but the prod app has device flow off and its OAuth callback lands on
