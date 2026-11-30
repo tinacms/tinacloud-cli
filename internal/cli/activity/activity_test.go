@@ -88,9 +88,9 @@ func TestCommandActivity(t *testing.T) {
 				for _, want := range []string{
 					"Activity 2026-10-01 to 2026-10-31: 12 changes\n",
 					"Projects:\n",
-					"    - p1 (org o1): 9\n",
-					"    - p2 (org o1): 3\n",
-					"Days:\n    - 2026-10-03: 5\n    - 2026-10-14: 7\n",
+					"\t- p1 (org o1): 9\n",
+					"\t- p2 (org o1): 3\n",
+					"Days:\n\t- 2026-10-03: 5\n\t- 2026-10-14: 7\n",
 				} {
 					if !strings.Contains(output, want) {
 						t.Errorf("output = %q, want it to contain %q", output, want)

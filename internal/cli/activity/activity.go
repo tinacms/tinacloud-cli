@@ -60,14 +60,14 @@ func Command(cfg config.Config) *command.Command {
 			fmt.Printf("Activity %s to %s: %d changes\n", a.From, a.To, a.Total)
 			fmt.Println("Projects:")
 			for _, p := range projectTotals(a.Days) {
-				fmt.Printf("    - %s (org %s): %d\n", p.ProjectID, p.OrgID, p.Count)
+				fmt.Printf("\t- %s (org %s): %d\n", p.ProjectID, p.OrgID, p.Count)
 			}
 			fmt.Println("Days:")
 			for _, d := range a.Days {
 				if d.Count == 0 {
 					continue
 				}
-				fmt.Printf("    - %s: %d\n", d.Day, d.Count)
+				fmt.Printf("\t- %s: %d\n", d.Day, d.Count)
 			}
 			return nil
 		},
