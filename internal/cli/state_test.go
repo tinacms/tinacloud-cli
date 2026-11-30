@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"tina.io/tinacloud-cli/internal/config"
 	"tina.io/tinacloud-cli/internal/posthog"
 )
 
@@ -62,6 +65,27 @@ func TestTrack(t *testing.T) {
 
 		s.Track(event)
 	})
+}
+
+func TestTrackDoesNotRetryAFailedPostHogTokenRequest(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	cfg := config.Config{}
+	cfg.TinaCloud.IdentityEndpoint = server.URL
+	s := &State{config: cfg, distinctID: "user-1", telemetryEnabled: true}
+
+	s.Track(posthog.Capture{Event: "first"})
+	s.Track(posthog.Capture{Event: "second"})
+	s.Identify("user-2")
+
+	if requests != 1 {
+		t.Errorf("made %d PostHog token requests, want 1", requests)
+	}
 }
 
 func TestTelemetryEnabled(t *testing.T) {

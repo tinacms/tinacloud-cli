@@ -92,8 +92,10 @@ When enabled, the CLI sends:
   arguments.
 - A misfired-command event when the CLI does not recognise a command, flag, or
   argument, with the command path, the kind of mistake, and the unrecognised
-  command or flag name. Flag values and unexpected arguments are not sent.
-  These are reported in place of a failed-command event.
+  command or flag name. The name is only sent when it is at most 24 lowercase
+  letters, digits, and hyphens, starting with a letter. Flag values and
+  unexpected arguments are not sent. These are reported in place of a
+  failed-command event.
 - A help-viewed event with the command path and whether help was requested
   with `-h` or `--help` or shown because the command needed more input.
 

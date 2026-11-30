@@ -65,6 +65,10 @@ func TestRunTracksMisfiredCommands(t *testing.T) {
 		{name: "flag on a command group", args: []string{"org", "--json"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "json"},
 		{name: "flag value", args: []string{"org", "--org-id=secret"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "org-id"},
 		{name: "unexpected argument", args: []string{"org", "list", "secret"}, wantCommand: "org list", wantReason: "unexpected-argument"},
+		{name: "id in a command position", args: []string{"project", "3f2a9c1e-7b4d-4e2a-9f10-123456789abc"}, wantCommand: "project", wantReason: "unknown-command"},
+		{name: "long word in a command position", args: []string{"project", "abcdefghijklmnopqrstuvwxy"}, wantCommand: "project", wantReason: "unknown-command"},
+		{name: "token in a flag position", args: []string{"project", "-ghp_Secret123"}, wantCommand: "project", wantReason: "unknown-flag"},
+		{name: "uppercase flag", args: []string{"org", "list", "--JSON"}, wantCommand: "org list", wantReason: "unknown-flag"},
 	}
 
 	for _, tc := range tests {

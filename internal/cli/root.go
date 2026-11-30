@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"tina.io/tinacloud-cli/internal/cli/activity"
@@ -15,6 +16,8 @@ import (
 	"tina.io/tinacloud-cli/internal/command"
 	events "tina.io/tinacloud-cli/internal/posthog"
 )
+
+var misfireInputPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 
 func (s *State) Root(version string) error {
 	return s.run(version, os.Args[1:])
@@ -28,15 +31,18 @@ func (s *State) run(version string, args []string) error {
 	var misfire *command.MisfireError
 	switch {
 	case errors.As(err, &misfire):
-		input := misfire.Input
-		if misfire.Kind == command.UnexpectedArgument {
-			input = ""
-		}
-		s.Track(events.CommandMisfired(strings.Join(misfire.Path, " "), string(misfire.Kind), input))
+		s.Track(events.CommandMisfired(strings.Join(misfire.Path, " "), string(misfire.Kind), misfireInput(misfire)))
 	case err != nil:
 		s.Track(events.CommandFailed(commandPath(args), err.Error(), args))
 	}
 	return err
+}
+
+func misfireInput(misfire *command.MisfireError) string {
+	if misfire.Kind == command.UnexpectedArgument || !misfireInputPattern.MatchString(misfire.Input) {
+		return ""
+	}
+	return misfire.Input
 }
 
 func (s *State) trackHelp(path []string, explicit bool) {

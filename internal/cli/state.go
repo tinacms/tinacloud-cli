@@ -20,6 +20,7 @@ const posthogTokenTimeout = 2 * time.Second
 type State struct {
 	config           config.Config
 	posthog          posthog.Sender
+	posthogErr       error
 	distinctID       string
 	telemetryEnabled bool
 }
@@ -64,13 +65,18 @@ func resolveDistinctID() string {
 
 // No-op if already initialised.
 func (s *State) InitialisePostHog() error {
+	if s.posthogErr != nil {
+		return s.posthogErr
+	}
+
 	if s.posthog == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), posthogTokenTimeout)
 		defer cancel()
 
 		posthogTokens, err := requests.GetPostHogToken(ctx, s.config.TinaCloud.IdentityEndpoint)
 		if err != nil {
-			return fmt.Errorf("failed to get posthog tokens from tinacloud: %w", err)
+			s.posthogErr = fmt.Errorf("failed to get posthog tokens from tinacloud: %w", err)
+			return s.posthogErr
 		}
 
 		s.posthog = posthog.NewClient(posthogTokens.APIKey, posthogTokens.Endpoint)
