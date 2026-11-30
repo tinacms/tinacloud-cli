@@ -26,8 +26,8 @@ func CommandFailed(command, errMsg string, args []string) Capture {
 	return Capture{Event: CommandFailedEvent, Properties: map[string]any{"command": command, "error": errMsg, "args": args}}
 }
 
-func CommandMisfired(command, reason, input string, args []string) Capture {
-	return Capture{Event: CommandMisfiredEvent, Properties: map[string]any{"command": command, "reason": reason, "input": input, "args": args}}
+func CommandMisfired(command, reason, input string) Capture {
+	return Capture{Event: CommandMisfiredEvent, Properties: map[string]any{"command": command, "reason": reason, "input": input}}
 }
 
 func HelpViewed(command string, explicit bool) Capture {

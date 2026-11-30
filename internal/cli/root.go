@@ -28,7 +28,11 @@ func (s *State) run(version string, args []string) error {
 	var misfire *command.MisfireError
 	switch {
 	case errors.As(err, &misfire):
-		s.Track(events.CommandMisfired(strings.Join(misfire.Path, " "), string(misfire.Kind), misfire.Input, args))
+		input := misfire.Input
+		if misfire.Kind == command.UnexpectedArgument {
+			input = ""
+		}
+		s.Track(events.CommandMisfired(strings.Join(misfire.Path, " "), string(misfire.Kind), input))
 	case err != nil:
 		s.Track(events.CommandFailed(commandPath(args), err.Error(), args))
 	}

@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"tina.io/tinacloud-cli/internal/command"
@@ -61,7 +63,8 @@ func TestRunTracksMisfiredCommands(t *testing.T) {
 		{name: "mistyped flag", args: []string{"org", "list", "--jsno"}, wantCommand: "org list", wantReason: "unknown-flag", wantInput: "jsno"},
 		{name: "flag on a command without flags", args: []string{"auth", "login", "--no-browser"}, wantCommand: "auth login", wantReason: "unknown-flag", wantInput: "no-browser"},
 		{name: "flag on a command group", args: []string{"org", "--json"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "json"},
-		{name: "unexpected argument", args: []string{"org", "list", "extra"}, wantCommand: "org list", wantReason: "unexpected-argument", wantInput: "extra"},
+		{name: "flag value", args: []string{"org", "--org-id=secret"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "org-id"},
+		{name: "unexpected argument", args: []string{"org", "list", "secret"}, wantCommand: "org list", wantReason: "unexpected-argument"},
 	}
 
 	for _, tc := range tests {
@@ -83,8 +86,8 @@ func TestRunTracksMisfiredCommands(t *testing.T) {
 			if got.Properties["command"] != tc.wantCommand || got.Properties["reason"] != tc.wantReason || got.Properties["input"] != tc.wantInput {
 				t.Errorf("run(%v) properties = %v, want command=%q reason=%q input=%q", tc.args, got.Properties, tc.wantCommand, tc.wantReason, tc.wantInput)
 			}
-			if gotArgs, _ := got.Properties["args"].([]string); !slices.Equal(gotArgs, tc.args) {
-				t.Errorf("run(%v) args property = %v, want %v", tc.args, got.Properties["args"], tc.args)
+			if properties := fmt.Sprint(got.Properties); strings.Contains(properties, "secret") {
+				t.Errorf("run(%v) properties = %v, want no argument or flag values", tc.args, properties)
 			}
 		})
 	}

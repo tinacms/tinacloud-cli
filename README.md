@@ -91,9 +91,9 @@ When enabled, the CLI sends:
 - A failed-command event with the command path, error message, and command
   arguments.
 - A misfired-command event when the CLI does not recognise a command, flag, or
-  argument, with the command path, the unrecognised command, flag name, or
-  argument, the kind of mistake, and the command arguments. These are reported
-  in place of a failed-command event.
+  argument, with the command path, the kind of mistake, and the unrecognised
+  command or flag name. Flag values and unexpected arguments are not sent.
+  These are reported in place of a failed-command event.
 - A help-viewed event with the command path and whether help was requested
   with `-h` or `--help` or shown because the command needed more input.
 

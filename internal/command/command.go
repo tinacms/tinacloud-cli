@@ -101,8 +101,9 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 	}
 
 	name, rest := args[0], args[1:]
+	flagsUnparsed := c.Flags == nil
 
-	if isHelpFlag(name) {
+	if flagsUnparsed && isHelpFlag(name) {
 		return help(true)
 	}
 
@@ -112,7 +113,7 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 		}
 	}
 
-	if flag := flagName(name); strings.HasPrefix(name, "-") && flag != "" {
+	if flag := flagName(name); flagsUnparsed && strings.HasPrefix(name, "-") && flag != "" {
 		return misfire(UnknownFlag, flag)
 	}
 	if len(c.SubCommands) == 0 && c.Run != nil {
@@ -122,7 +123,15 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 }
 
 func helpRequested(args []string) bool {
-	return slices.ContainsFunc(args, isHelpFlag)
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if isHelpFlag(arg) {
+			return true
+		}
+	}
+	return false
 }
 
 func isHelpFlag(arg string) bool {

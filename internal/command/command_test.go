@@ -182,6 +182,8 @@ func TestDispatchReportsHelp(t *testing.T) {
 		{name: "command runs with input", args: []string{"project", "create", "--name", "example"}},
 		{name: "unknown command", args: []string{"project", "bogus"}, wantErr: true},
 		{name: "unknown flag", args: []string{"project", "create", "--bogus"}, wantErr: true},
+		{name: "help flag after the flag terminator", args: []string{"project", "create", "--", "--help"}, wantErr: true},
+		{name: "help flag after the flag terminator without a flag set", args: []string{"project", "list", "--", "--help"}, wantErr: true},
 	}
 
 	for _, tc := range tests {
@@ -249,6 +251,7 @@ func TestDispatchMisfire(t *testing.T) {
 		{name: "unknown flag on a leaf without flags", args: []string{"auth", "login", "--no-browser"}, wantKind: UnknownFlag, wantPath: []string{"auth", "login"}, wantInput: "no-browser", wantMessage: "flag provided but not defined: -no-browser"},
 		{name: "bare dashes on a group", args: []string{"project", "--"}, wantKind: UnknownCommand, wantPath: []string{"project"}, wantInput: "--", wantMessage: `unrecognized command "--"`},
 		{name: "bare dash on a leaf", args: []string{"auth", "login", "-"}, wantKind: UnexpectedArgument, wantPath: []string{"auth", "login"}, wantInput: "-", wantMessage: `unexpected argument "-"`},
+		{name: "dashed argument after the flag terminator", args: []string{"project", "list", "--", "--json"}, wantKind: UnexpectedArgument, wantPath: []string{"project", "list"}, wantInput: "--json", wantMessage: `unexpected argument "--json"`},
 		{name: "unexpected argument", args: []string{"project", "list", "extra"}, wantKind: UnexpectedArgument, wantPath: []string{"project", "list"}, wantInput: "extra", wantMessage: `unexpected argument "extra"`},
 	}
 
