@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"slices"
 	"strings"
@@ -132,6 +133,149 @@ func TestDispatchRequiresInput(t *testing.T) {
 			t.Error("Dispatch() did not run a command with input")
 		}
 	})
+}
+
+func TestDispatchReportsHelp(t *testing.T) {
+	type helpCall struct {
+		path     string
+		explicit bool
+	}
+
+	newRoot := func(onHelp func([]string, bool)) *Command {
+		rootFlags := flag.NewFlagSet("tinacloud", flag.ContinueOnError)
+		rootFlags.Bool("version", false, "print the version")
+		createFlags := flag.NewFlagSet("create", flag.ContinueOnError)
+		createFlags.String("name", "", "project name")
+		run := func([]string) error { return nil }
+
+		return &Command{
+			Name:   "tinacloud",
+			Flags:  rootFlags,
+			OnHelp: onHelp,
+			SubCommands: []*Command{
+				{Name: "project", SubCommands: []*Command{
+					{Name: "list", Run: run},
+					{Name: "create", Flags: createFlags, RequiresInput: true, Run: run},
+				}},
+			},
+		}
+	}
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr bool
+		want    []helpCall
+	}{
+		{name: "root help flag", args: []string{"--help"}, want: []helpCall{{path: "", explicit: true}}},
+		{name: "root short help flag", args: []string{"-h"}, want: []helpCall{{path: "", explicit: true}}},
+		{name: "root without arguments", args: nil, want: []helpCall{{path: "", explicit: false}}},
+		{name: "group help flag", args: []string{"project", "--help"}, want: []helpCall{{path: "project", explicit: true}}},
+		{name: "group without subcommand", args: []string{"project"}, want: []helpCall{{path: "project", explicit: false}}},
+		{name: "leaf help flag", args: []string{"project", "list", "-h"}, want: []helpCall{{path: "project list", explicit: true}}},
+		{name: "leaf help flag after other flags", args: []string{"project", "create", "--name", "example", "--help"}, want: []helpCall{{path: "project create", explicit: true}}},
+		{name: "required input missing", args: []string{"project", "create"}, want: []helpCall{{path: "project create", explicit: false}}},
+		{name: "command runs", args: []string{"project", "list"}},
+		{name: "command runs with input", args: []string{"project", "create", "--name", "example"}},
+		{name: "unknown command", args: []string{"project", "bogus"}, wantErr: true},
+		{name: "unknown flag", args: []string{"project", "create", "--bogus"}, wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []helpCall
+			root := newRoot(func(path []string, explicit bool) {
+				got = append(got, helpCall{path: strings.Join(path, " "), explicit: explicit})
+			})
+
+			err := root.Dispatch(tc.args, nil)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Dispatch(%v) = %v, wantErr %v", tc.args, err, tc.wantErr)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Dispatch(%v) reported help %+v, want %+v", tc.args, got, tc.want)
+			}
+		})
+	}
+
+	t.Run("without a help callback", func(t *testing.T) {
+		if err := newRoot(nil).Dispatch([]string{"project", "--help"}, nil); err != nil {
+			t.Errorf("Dispatch() = %v, want nil", err)
+		}
+	})
+}
+
+func TestDispatchMisfire(t *testing.T) {
+	newRoot := func() *Command {
+		rootFlags := flag.NewFlagSet("tinacloud", flag.ContinueOnError)
+		rootFlags.Bool("version", false, "print the version")
+		listFlags := flag.NewFlagSet("list", flag.ContinueOnError)
+		listFlags.Bool("json", false, "print JSON")
+		listFlags.Int("limit", 0, "maximum results")
+		run := func([]string) error { return nil }
+
+		return &Command{
+			Name:  "tinacloud",
+			Flags: rootFlags,
+			SubCommands: []*Command{
+				{Name: "project", SubCommands: []*Command{
+					{Name: "list", Flags: listFlags, Run: run},
+				}},
+			},
+		}
+	}
+
+	tests := []struct {
+		name        string
+		args        []string
+		wantKind    MisfireKind
+		wantPath    []string
+		wantInput   string
+		wantMessage string
+	}{
+		{name: "unknown top-level command", args: []string{"projcet", "list"}, wantKind: UnknownCommand, wantInput: "projcet", wantMessage: `unrecognized command "projcet"`},
+		{name: "unknown subcommand", args: []string{"project", "ls"}, wantKind: UnknownCommand, wantPath: []string{"project"}, wantInput: "ls", wantMessage: `unrecognized command "ls"`},
+		{name: "unknown root flag", args: []string{"--verison"}, wantKind: UnknownFlag, wantInput: "-verison", wantMessage: "flag provided but not defined: -verison"},
+		{name: "unknown flag on a group", args: []string{"project", "--json"}, wantKind: UnknownFlag, wantPath: []string{"project"}, wantInput: "--json", wantMessage: `unrecognized command "--json"`},
+		{name: "unknown flag on a leaf", args: []string{"project", "list", "--jsno"}, wantKind: UnknownFlag, wantPath: []string{"project", "list"}, wantInput: "-jsno", wantMessage: "flag provided but not defined: -jsno"},
+		{name: "unexpected argument", args: []string{"project", "list", "extra"}, wantKind: UnexpectedArgument, wantPath: []string{"project", "list"}, wantInput: "extra", wantMessage: `unexpected argument "extra"`},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := newRoot().Dispatch(tc.args, nil)
+
+			var got *MisfireError
+			if !errors.As(err, &got) {
+				t.Fatalf("Dispatch(%v) = %v, want *MisfireError", tc.args, err)
+			}
+			if got.Kind != tc.wantKind || !slices.Equal(got.Path, tc.wantPath) || got.Input != tc.wantInput {
+				t.Errorf("Dispatch(%v) = {Kind: %q, Path: %v, Input: %q}, want {Kind: %q, Path: %v, Input: %q}", tc.args, got.Kind, got.Path, got.Input, tc.wantKind, tc.wantPath, tc.wantInput)
+			}
+			if got.Error() != tc.wantMessage {
+				t.Errorf("Dispatch(%v) error = %q, want %q", tc.args, got.Error(), tc.wantMessage)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{name: "invalid flag value", args: []string{"project", "list", "--limit", "many"}},
+		{name: "flag missing its value", args: []string{"project", "list", "--limit"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := newRoot().Dispatch(tc.args, nil)
+			if err == nil {
+				t.Fatalf("Dispatch(%v) = nil, want error", tc.args)
+			}
+			var misfire *MisfireError
+			if errors.As(err, &misfire) {
+				t.Errorf("Dispatch(%v) = %v, want an error that is not a *MisfireError", tc.args, err)
+			}
+		})
+	}
 }
 
 func TestPrintUsage(t *testing.T) {

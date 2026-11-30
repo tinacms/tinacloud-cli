@@ -5,8 +5,30 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 )
+
+const undefinedFlagPrefix = "flag provided but not defined: "
+
+type MisfireKind string
+
+const (
+	UnknownCommand     MisfireKind = "unknown-command"
+	UnknownFlag        MisfireKind = "unknown-flag"
+	UnexpectedArgument MisfireKind = "unexpected-argument"
+)
+
+type MisfireError struct {
+	Kind    MisfireKind
+	Path    []string
+	Input   string
+	message string
+}
+
+func (e *MisfireError) Error() string {
+	return e.message
+}
 
 type Command struct {
 	Name            string
@@ -17,12 +39,28 @@ type Command struct {
 	Flags           *flag.FlagSet
 	SubCommands     []*Command
 	Run             func(args []string) error
+	OnHelp          func(path []string, explicit bool)
 }
 
 func (c *Command) Dispatch(args []string, path []string) error {
-	if len(c.SubCommands) == 0 && helpRequested(args) {
+	return c.dispatch(args, path, c.OnHelp)
+}
+
+func (c *Command) dispatch(args []string, path []string, onHelp func(path []string, explicit bool)) error {
+	help := func(explicit bool) error {
 		c.PrintUsage(os.Stdout, path)
+		if onHelp != nil {
+			onHelp(slices.Clone(path), explicit)
+		}
 		return nil
+	}
+	misfire := func(kind MisfireKind, input, message string) error {
+		c.PrintUsage(os.Stderr, path)
+		return &MisfireError{Kind: kind, Path: slices.Clone(path), Input: input, message: message}
+	}
+
+	if len(c.SubCommands) == 0 && helpRequested(args) {
+		return help(true)
 	}
 
 	if c.Flags != nil {
@@ -30,8 +68,10 @@ func (c *Command) Dispatch(args []string, path []string) error {
 		c.Flags.SetOutput(io.Discard)
 		if err := c.Flags.Parse(args); err != nil {
 			if err == flag.ErrHelp {
-				c.PrintUsage(os.Stdout, path)
-				return nil
+				return help(true)
+			}
+			if name, ok := strings.CutPrefix(err.Error(), undefinedFlagPrefix); ok {
+				return misfire(UnknownFlag, name, err.Error())
 			}
 			c.PrintUsage(os.Stderr, path)
 			return err
@@ -41,12 +81,10 @@ func (c *Command) Dispatch(args []string, path []string) error {
 
 	if len(args) == 0 {
 		if c.RequiresInput && c.Flags != nil && c.Flags.NFlag() == 0 {
-			c.PrintUsage(os.Stdout, path)
-			return nil
+			return help(false)
 		}
 		if c.Run == nil {
-			c.PrintUsage(os.Stdout, path)
-			return nil
+			return help(false)
 		}
 		return c.Run(args)
 	}
@@ -54,26 +92,24 @@ func (c *Command) Dispatch(args []string, path []string) error {
 	name, rest := args[0], args[1:]
 
 	if name == "-h" || name == "--help" {
-		c.PrintUsage(os.Stdout, path)
-		return nil
+		return help(true)
 	}
 
 	for _, sub := range c.SubCommands {
 		if sub.Name == name {
-			return sub.Dispatch(rest, append(path, sub.Name))
+			return sub.dispatch(rest, append(path, sub.Name), onHelp)
 		}
 	}
 
 	if len(c.SubCommands) == 0 && c.Run != nil {
-		if len(args) > 0 {
-			c.PrintUsage(os.Stderr, path)
-			return fmt.Errorf("unexpected argument %q", args[0])
-		}
-		return c.Run(args)
+		return misfire(UnexpectedArgument, name, fmt.Sprintf("unexpected argument %q", name))
 	}
 
-	c.PrintUsage(os.Stderr, path)
-	return fmt.Errorf("unrecognized command %q", name)
+	kind := UnknownCommand
+	if strings.HasPrefix(name, "-") {
+		kind = UnknownFlag
+	}
+	return misfire(kind, name, fmt.Sprintf("unrecognized command %q", name))
 }
 
 func helpRequested(args []string) bool {

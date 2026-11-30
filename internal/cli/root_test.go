@@ -5,7 +5,117 @@ import (
 	"testing"
 
 	"tina.io/tinacloud-cli/internal/command"
+	"tina.io/tinacloud-cli/internal/posthog"
 )
+
+func TestRunTracksHelp(t *testing.T) {
+	tests := []struct {
+		name         string
+		args         []string
+		wantCommand  string
+		wantExplicit bool
+	}{
+		{name: "root help flag", args: []string{"--help"}, wantExplicit: true},
+		{name: "bare invocation", args: nil},
+		{name: "group help flag", args: []string{"project", "-h"}, wantCommand: "project", wantExplicit: true},
+		{name: "group without subcommand", args: []string{"project"}, wantCommand: "project"},
+		{name: "leaf help flag", args: []string{"org", "list", "--help"}, wantCommand: "org list", wantExplicit: true},
+		{name: "deep leaf help flag", args: []string{"project", "update", "site-url", "add", "--help"}, wantCommand: "project update site-url add", wantExplicit: true},
+		{name: "required input missing", args: []string{"project", "create"}, wantCommand: "project create"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &captureClient{}
+			s := &State{posthog: client, distinctID: "user-1", telemetryEnabled: true}
+
+			if err := s.run("test", tc.args); err != nil {
+				t.Fatalf("run(%v) = %v, want nil", tc.args, err)
+			}
+
+			if len(client.events) != 1 {
+				t.Fatalf("run(%v) enqueued %d events, want 1", tc.args, len(client.events))
+			}
+			got := client.events[0]
+			if got.Event != posthog.HelpViewedEvent {
+				t.Errorf("run(%v) event = %q, want %q", tc.args, got.Event, posthog.HelpViewedEvent)
+			}
+			if got.Properties["command"] != tc.wantCommand || got.Properties["explicit"] != tc.wantExplicit {
+				t.Errorf("run(%v) properties = %v, want command=%q explicit=%t", tc.args, got.Properties, tc.wantCommand, tc.wantExplicit)
+			}
+		})
+	}
+}
+
+func TestRunTracksMisfiredCommands(t *testing.T) {
+	tests := []struct {
+		name        string
+		args        []string
+		wantCommand string
+		wantReason  string
+		wantInput   string
+	}{
+		{name: "mistyped top-level command", args: []string{"projcet", "list"}, wantReason: "unknown-command", wantInput: "projcet"},
+		{name: "shorthand subcommand", args: []string{"project", "ls"}, wantCommand: "project", wantReason: "unknown-command", wantInput: "ls"},
+		{name: "mistyped flag", args: []string{"org", "list", "--jsno"}, wantCommand: "org list", wantReason: "unknown-flag", wantInput: "-jsno"},
+		{name: "flag on a command group", args: []string{"org", "--json"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "--json"},
+		{name: "unexpected argument", args: []string{"org", "list", "extra"}, wantCommand: "org list", wantReason: "unexpected-argument", wantInput: "extra"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &captureClient{}
+			s := &State{posthog: client, distinctID: "user-1", telemetryEnabled: true}
+
+			if err := s.run("test", tc.args); err == nil {
+				t.Fatalf("run(%v) = nil, want error", tc.args)
+			}
+
+			if len(client.events) != 1 {
+				t.Fatalf("run(%v) enqueued %d events, want 1", tc.args, len(client.events))
+			}
+			got := client.events[0]
+			if got.Event != posthog.CommandMisfiredEvent {
+				t.Errorf("run(%v) event = %q, want %q", tc.args, got.Event, posthog.CommandMisfiredEvent)
+			}
+			if got.Properties["command"] != tc.wantCommand || got.Properties["reason"] != tc.wantReason || got.Properties["input"] != tc.wantInput {
+				t.Errorf("run(%v) properties = %v, want command=%q reason=%q input=%q", tc.args, got.Properties, tc.wantCommand, tc.wantReason, tc.wantInput)
+			}
+			if gotArgs, _ := got.Properties["args"].([]string); !slices.Equal(gotArgs, tc.args) {
+				t.Errorf("run(%v) args property = %v, want %v", tc.args, got.Properties["args"], tc.args)
+			}
+		})
+	}
+}
+
+func TestRunTracksOtherErrorsAsFailedCommands(t *testing.T) {
+	client := &captureClient{}
+	s := &State{posthog: client, distinctID: "user-1", telemetryEnabled: true}
+	args := []string{"org", "list", "--json=maybe"}
+
+	if err := s.run("test", args); err == nil {
+		t.Fatalf("run(%v) = nil, want error", args)
+	}
+
+	if len(client.events) != 1 {
+		t.Fatalf("run(%v) enqueued %d events, want 1", args, len(client.events))
+	}
+	if got := client.events[0]; got.Event != posthog.CommandFailedEvent || got.Properties["command"] != "org list" {
+		t.Errorf("run(%v) enqueued %q with command %q, want %q with command %q", args, got.Event, got.Properties["command"], posthog.CommandFailedEvent, "org list")
+	}
+}
+
+func TestRunDoesNotTrackVersion(t *testing.T) {
+	client := &captureClient{}
+	s := &State{posthog: client, distinctID: "user-1", telemetryEnabled: true}
+
+	if err := s.run("test", []string{"--version"}); err != nil {
+		t.Fatalf("run(--version) = %v, want nil", err)
+	}
+	if len(client.events) != 0 {
+		t.Errorf("run(--version) enqueued %d events, want 0", len(client.events))
+	}
+}
 
 func TestCommandPath(t *testing.T) {
 	tests := []struct {

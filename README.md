@@ -90,6 +90,12 @@ When enabled, the CLI sends:
 - A configuration-completed event with the configuration method.
 - A failed-command event with the command path, error message, and command
   arguments.
+- A misfired-command event when the CLI does not recognise a command, flag, or
+  argument, with the command path, the unrecognised input, the kind of
+  mistake, and the command arguments. These are reported in place of a
+  failed-command event.
+- A help-viewed event with the command path and whether help was requested
+  with `-h` or `--help` or shown because the command needed more input.
 
 Events are associated with the signed-in TinaCloud user when available;
 otherwise, they use a random ID for that CLI invocation.

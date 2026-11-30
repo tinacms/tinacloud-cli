@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -16,14 +17,26 @@ import (
 )
 
 func (s *State) Root(version string) error {
+	return s.run(version, os.Args[1:])
+}
+
+func (s *State) run(version string, args []string) error {
 	root := s.rootCommand(version)
-	args := os.Args[1:]
 
 	err := root.Dispatch(args, nil)
-	if err != nil {
+
+	var misfire *command.MisfireError
+	switch {
+	case errors.As(err, &misfire):
+		s.Track(events.CommandMisfired(strings.Join(misfire.Path, " "), string(misfire.Kind), misfire.Input, args))
+	case err != nil:
 		s.Track(events.CommandFailed(commandPath(args), err.Error(), args))
 	}
 	return err
+}
+
+func (s *State) trackHelp(path []string, explicit bool) {
+	s.Track(events.HelpViewed(strings.Join(path, " "), explicit))
 }
 
 func commandPath(args []string) string {
@@ -42,8 +55,9 @@ func (s *State) rootCommand(version string) *command.Command {
 	flagSet.BoolVar(versionFlag, "v", false, "Alias of -version")
 
 	root := &command.Command{
-		Name:  "tinacloud",
-		Flags: flagSet,
+		Name:   "tinacloud",
+		Flags:  flagSet,
+		OnHelp: s.trackHelp,
 		SubCommands: []*command.Command{
 			auth.Command(s.config),
 			org.Command(s.config),
@@ -59,6 +73,7 @@ func (s *State) rootCommand(version string) *command.Command {
 			return nil
 		}
 		root.PrintUsage(os.Stdout, nil)
+		s.trackHelp(nil, false)
 		return nil
 	}
 
