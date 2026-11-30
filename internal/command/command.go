@@ -58,6 +58,9 @@ func (c *Command) Dispatch(args []string, path []string) error {
 }
 
 func (c *Command) dispatch(args []string, path []string, onHelp func(path []string, explicit bool)) error {
+	if c.OnHelp != nil {
+		onHelp = c.OnHelp
+	}
 	help := func(explicit bool) error {
 		c.PrintUsage(os.Stdout, path)
 		if onHelp != nil {
