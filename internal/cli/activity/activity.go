@@ -1,6 +1,7 @@
 package activity
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -23,6 +24,7 @@ type activityJSONOutput struct {
 
 type ProjectTotal struct {
 	ProjectID string
+	Name      string
 	OrgID     string
 	Count     int
 }
@@ -53,7 +55,7 @@ func Command(cfg config.Config) *command.Command {
 				return err
 			}
 
-			out, err := runActivity(cfg, from, to)
+			out, accessToken, err := runActivity(cfg, from, to)
 			if *jsonFlag {
 				return utils.WriteJSONResult(out, err)
 			}
@@ -66,8 +68,10 @@ func Command(cfg config.Config) *command.Command {
 			a := out.Activity
 			fmt.Fprintf(writer, "Activity %s to %s: %d changes\n", a.From, a.To, a.Total)
 			fmt.Fprintln(writer, "Projects:")
-			for _, p := range projectTotals(a.Days) {
-				fmt.Fprintf(writer, "\t- %s (org %s): %d\n", p.ProjectID, p.OrgID, p.Count)
+			totals := projectTotals(a.Days)
+			addProjectNames(totals, cfg.TinaCloud.IdentityEndpoint, accessToken)
+			for _, p := range totals {
+				fmt.Fprintf(writer, "\t- %s (org %s): %d\n", p.Name, p.OrgID, p.Count)
 			}
 			fmt.Fprintln(writer, "Days:")
 			for _, d := range a.Days {
@@ -112,6 +116,22 @@ func projectTotals(days []domain.DailyCount) []ProjectTotal {
 	return result
 }
 
+func addProjectNames(totals []ProjectTotal, endpoint, accessToken string) {
+	names := make(map[string]map[string]string)
+	for i := range totals {
+		orgID := totals[i].OrgID
+		if _, fetched := names[orgID]; !fetched {
+			names[orgID] = make(map[string]string)
+			if projects, err := requests.GetProjects(endpoint, accessToken, orgID); err == nil {
+				for _, p := range projects {
+					names[orgID][p.ID] = p.Name
+				}
+			}
+		}
+		totals[i].Name = cmp.Or(names[orgID][totals[i].ProjectID], totals[i].ProjectID)
+	}
+}
+
 func resolveDateRange(period, from, to string, periodSet, fromSet, toSet bool, now time.Time) (string, string, error) {
 	if periodSet && (fromSet || toSet) {
 		return "", "", errors.New("--period cannot be combined with --from or --to")
@@ -133,23 +153,23 @@ func resolveDateRange(period, from, to string, periodSet, fromSet, toSet bool, n
 	return from, to, nil
 }
 
-func runActivity(cfg config.Config, from, to string) (activityJSONOutput, error) {
+func runActivity(cfg config.Config, from, to string) (activityJSONOutput, string, error) {
 	tokens, err := auth.TokensFromCache(cfg)
 	if err != nil {
 		if errors.Is(err, auth.ErrUnauthenticated) || errors.Is(err, httpclient.ErrUnauthorized) {
-			return activityJSONOutput{}, err
+			return activityJSONOutput{}, "", err
 		}
-		return activityJSONOutput{}, fmt.Errorf("failed to initialize auth client: %w", err)
+		return activityJSONOutput{}, "", fmt.Errorf("failed to initialize auth client: %w", err)
 	}
 
 	activity, err := requests.GetActivity(cfg.TinaCloud.ContentEndpoint, tokens.AccessToken, to, from)
 	if err != nil {
-		return activityJSONOutput{}, err
+		return activityJSONOutput{}, "", err
 	}
 
 	return activityJSONOutput{
 		Activity: activity,
-	}, nil
+	}, tokens.AccessToken, nil
 }
 
 func ParsePeriod(period string, now time.Time) (string, string, error) {

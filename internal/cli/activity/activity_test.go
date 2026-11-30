@@ -227,6 +227,42 @@ func TestProjectTotals(t *testing.T) {
 	}
 }
 
+func TestAddProjectNames(t *testing.T) {
+	const org1 = "11111111-1111-4111-8111-111111111111"
+	const org2 = "22222222-2222-4222-8222-222222222222"
+	paths := make(chan string, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths <- r.URL.Path
+		if r.URL.Path != "/v2/organizations/"+org1+"/apps" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		fmt.Fprint(w, `[{"id": "p1", "name": "Marketing site"}]`)
+	}))
+	defer server.Close()
+
+	totals := []ProjectTotal{
+		{ProjectID: "p1", OrgID: org1, Count: 9},
+		{ProjectID: "p2", OrgID: org1, Count: 3},
+		{ProjectID: "p3", OrgID: org2, Count: 1},
+	}
+	addProjectNames(totals, server.URL, "access-token")
+	close(paths)
+
+	for i, want := range []string{"Marketing site", "p2", "p3"} {
+		if totals[i].Name != want {
+			t.Errorf("totals[%d].Name = %q, want %q", i, totals[i].Name, want)
+		}
+	}
+	var requested []string
+	for p := range paths {
+		requested = append(requested, p)
+	}
+	if len(requested) != 2 {
+		t.Errorf("requested %v, want one request per organization", requested)
+	}
+}
+
 func TestParsePeriod(t *testing.T) {
 	// Wednesday in a leap year.
 	now := time.Date(2024, time.March, 13, 15, 30, 0, 0, time.UTC)
