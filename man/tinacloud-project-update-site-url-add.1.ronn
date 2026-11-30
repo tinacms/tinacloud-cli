@@ -1,5 +1,4 @@
-tinacloud-project-update-site-url-add(1) -- Add a site URL
-==========================================================
+# tinacloud-project-update-site-url-add(1) -- Add a site URL
 
 ## DESCRIPTION
 
@@ -11,26 +10,26 @@ Register a new site URL to the given project.
 
 ## OPTIONS
 
-  * `--org-id`:
-    TinaCloud organization ID
+- `--org-id`:
+  TinaCloud organization ID
 
-  * `--project-id`:
-    TinaCloud project ID
+- `--project-id`:
+  TinaCloud project ID
 
-  * `--tina-dir`:
-    Path to the tina folder (default "tina")
+- `--tina-dir`:
+  Path to the tina folder (default "tina")
 
-  * `--url`:
-    A URL to register against your TinaCloud project
+- `--url`:
+  A URL to register against your TinaCloud project
 
-  * `--json`:
-    Print the result as JSON
+- `--json`:
+  Print the result as JSON
 
 ## EXAMPLES
 
-	$ tinacloud project update site-url add \
-		--url "https://localhost:3000" \
-		--url "https://mysite.com"
+    $ tinacloud project update site-url add \
+    	--url "https://localhost:3000" \
+    	--url "https://mysite.com"
 
 ## COPYRIGHT
 
