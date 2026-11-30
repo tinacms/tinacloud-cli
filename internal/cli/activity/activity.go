@@ -4,6 +4,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
+	"text/tabwriter"
 	"time"
 
 	"tina.io/tinacloud-cli/internal/auth"
@@ -56,18 +58,24 @@ func Command(cfg config.Config) *command.Command {
 				return err
 			}
 
+			writer := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+
 			a := out.Activity
-			fmt.Printf("Activity %s to %s: %d changes\n", a.From, a.To, a.Total)
-			fmt.Println("Projects:")
+			fmt.Fprintf(writer, "Activity %s to %s: %d changes\n", a.From, a.To, a.Total)
+			fmt.Fprintln(writer, "Projects:")
 			for _, p := range projectTotals(a.Days) {
-				fmt.Printf("\t- %s (org %s): %d\n", p.ProjectID, p.OrgID, p.Count)
+				fmt.Fprintf(writer, "\t- %s (org %s): %d\n", p.ProjectID, p.OrgID, p.Count)
 			}
-			fmt.Println("Days:")
+			fmt.Fprintln(writer, "Days:")
 			for _, d := range a.Days {
 				if d.Count == 0 {
 					continue
 				}
-				fmt.Printf("\t- %s: %d\n", d.Day, d.Count)
+				fmt.Fprintf(writer, "\t- %s: %d\n", d.Day, d.Count)
+			}
+
+			if err := writer.Flush(); err != nil {
+				return fmt.Errorf("failed to flush writer: %w", err)
 			}
 			return nil
 		},
