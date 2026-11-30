@@ -20,9 +20,9 @@ type activityJSONOutput struct {
 }
 
 type ProjectTotal struct {
-    ProjectID string
-    OrgID     string
-    Count     int
+	ProjectID string
+	OrgID     string
+	Count     int
 }
 
 func Command(cfg config.Config) *command.Command {
@@ -33,28 +33,28 @@ func Command(cfg config.Config) *command.Command {
 	return &command.Command{
 		Name:        "activity",
 		Description: "Display your TinaCloud contributions",
-		Flags: flagSet,
+		Flags:       flagSet,
 		Run: func(args []string) error {
 			out, err := runActivity(cfg, *periodFlag)
 			if *jsonFlag {
-					return utils.WriteJSONResult(out, err)
+				return utils.WriteJSONResult(out, err)
 			}
 			if err != nil {
-					return err
+				return err
 			}
 
 			a := out.Activity
 			fmt.Printf("Activity %s to %s: %d changes\n", a.From, a.To, a.Total)
 			fmt.Println("Projects:")
 			for _, p := range projectTotals(a.Days) {
-			 		fmt.Printf("    - %s (org %s): %d\n", p.ProjectID, p.OrgID, p.Count)
+				fmt.Printf("    - %s (org %s): %d\n", p.ProjectID, p.OrgID, p.Count)
 			}
 			fmt.Println("Days:")
 			for _, d := range a.Days {
-					if d.Count == 0 {
-							continue
-					}
-					fmt.Printf("    - %s: %d\n", d.Day, d.Count)
+				if d.Count == 0 {
+					continue
+				}
+				fmt.Printf("    - %s: %d\n", d.Day, d.Count)
 			}
 			return nil
 		},
@@ -62,30 +62,30 @@ func Command(cfg config.Config) *command.Command {
 }
 
 func projectTotals(days []domain.DailyCount) []ProjectTotal {
-    totals := make(map[string]*ProjectTotal)
+	totals := make(map[string]*ProjectTotal)
 
-    for _, day := range days {
-        for _, project := range day.Projects {
-            key := project.ProjectID + ":" + project.OrgID
+	for _, day := range days {
+		for _, project := range day.Projects {
+			key := project.ProjectID + ":" + project.OrgID
 
-            if _, exists := totals[key]; !exists {
-                totals[key] = &ProjectTotal{
-                    ProjectID: project.ProjectID,
-                    OrgID:     project.OrgID,
-                }
-            }
+			if _, exists := totals[key]; !exists {
+				totals[key] = &ProjectTotal{
+					ProjectID: project.ProjectID,
+					OrgID:     project.OrgID,
+				}
+			}
 
-            totals[key].Count += project.Count
-        }
-    }
+			totals[key].Count += project.Count
+		}
+	}
 
-    result := make([]ProjectTotal, 0, len(totals))
+	result := make([]ProjectTotal, 0, len(totals))
 
-    for _, total := range totals {
-        result = append(result, *total)
-    }
+	for _, total := range totals {
+		result = append(result, *total)
+	}
 
-    return result
+	return result
 }
 
 func runActivity(cfg config.Config, period string) (activityJSONOutput, error) {
