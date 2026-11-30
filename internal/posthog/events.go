@@ -22,6 +22,9 @@ func UserConfigured(method ConfigMethod) Capture {
 		Properties: map[string]any{"configuration_method": method},
 	}
 }
+// CommandFailed reports a command that ran but returned an error. The args are
+// sent verbatim, so a flag value the user passed can reach PostHog; prefer
+// CommandMisfired for anything a user mistyped.
 func CommandFailed(command, errMsg string, args []string) Capture {
 	return Capture{Event: CommandFailedEvent, Properties: map[string]any{"command": command, "error": errMsg, "args": args}}
 }
