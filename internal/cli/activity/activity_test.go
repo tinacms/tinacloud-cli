@@ -260,6 +260,8 @@ func TestParsePeriod(t *testing.T) {
 		{name: "last-week on Sunday", period: "last-week", now: time.Date(2024, time.March, 17, 9, 0, 0, 0, time.UTC), from: "2024-03-04", to: "2024-03-10"},
 		{name: "last-month in January", period: "last-month", now: time.Date(2025, time.January, 15, 9, 0, 0, 0, time.UTC), from: "2024-12-01", to: "2024-12-31"},
 		{name: "yesterday on January 1", period: "yesterday", now: time.Date(2025, time.January, 1, 9, 0, 0, 0, time.UTC), from: "2024-12-31", to: "2024-12-31"},
+		{name: "today uses the UTC date ahead of UTC", period: "today", now: time.Date(2024, time.March, 14, 0, 30, 0, 0, time.FixedZone("UTC+10", 10*60*60)), from: "2024-03-13", to: "2024-03-13"},
+		{name: "today uses the UTC date behind UTC", period: "today", now: time.Date(2024, time.March, 13, 22, 0, 0, 0, time.FixedZone("UTC-5", -5*60*60)), from: "2024-03-14", to: "2024-03-14"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			from, to, err := ParsePeriod(tc.period, tc.now)

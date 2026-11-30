@@ -29,9 +29,9 @@ type ProjectTotal struct {
 
 func Command(cfg config.Config) *command.Command {
 	flagSet := flag.NewFlagSet("configure", flag.ContinueOnError)
-	var periodFlag = flagSet.String("period", "last-month", "Contribution period: today, yesterday, last-7-days, last-30-days, this-week, last-week, this-month, last-month, this-year, or last-year")
-	var fromFlag = flagSet.String("from", "", "Start date (YYYY-MM-DD); must be used with --to")
-	var toFlag = flagSet.String("to", "", "End date (YYYY-MM-DD); must be used with --from")
+	var periodFlag = flagSet.String("period", "last-month", "UTC calendar period: today, yesterday, last-7-days, last-30-days, this-week, last-week, this-month, last-month, this-year, or last-year")
+	var fromFlag = flagSet.String("from", "", "Start date (YYYY-MM-DD, UTC); must be used with --to")
+	var toFlag = flagSet.String("to", "", "End date (YYYY-MM-DD, UTC); must be used with --from")
 	var jsonFlag = flagSet.Bool("json", false, "Print the result as JSON")
 
 	return &command.Command{
@@ -158,6 +158,7 @@ func runActivity(cfg config.Config, from, to string) (activityJSONOutput, error)
 }
 
 func ParsePeriod(period string, now time.Time) (string, string, error) {
+	now = now.UTC()
 	today := time.Date(
 		now.Year(),
 		now.Month(),
