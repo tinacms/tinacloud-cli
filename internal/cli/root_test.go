@@ -57,8 +57,8 @@ func TestRunTracksMisfiredCommands(t *testing.T) {
 	}{
 		{name: "mistyped top-level command", args: []string{"projcet", "list"}, wantReason: "unknown-command", wantInput: "projcet"},
 		{name: "shorthand subcommand", args: []string{"project", "ls"}, wantCommand: "project", wantReason: "unknown-command", wantInput: "ls"},
-		{name: "mistyped flag", args: []string{"org", "list", "--jsno"}, wantCommand: "org list", wantReason: "unknown-flag", wantInput: "-jsno"},
-		{name: "flag on a command group", args: []string{"org", "--json"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "--json"},
+		{name: "mistyped flag", args: []string{"org", "list", "--jsno"}, wantCommand: "org list", wantReason: "unknown-flag", wantInput: "jsno"},
+		{name: "flag on a command group", args: []string{"org", "--json"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "json"},
 		{name: "unexpected argument", args: []string{"org", "list", "extra"}, wantCommand: "org list", wantReason: "unexpected-argument", wantInput: "extra"},
 	}
 

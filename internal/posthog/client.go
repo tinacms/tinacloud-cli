@@ -14,7 +14,7 @@ import (
 const (
 	libName = "tinacloud-cli"
 
-	closeTimeout = 5 * time.Second
+	closeTimeout = 2 * time.Second
 )
 
 type Client struct {

@@ -1,12 +1,14 @@
 package requests
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"tina.io/tinacloud-cli/internal/domain"
 	"tina.io/tinacloud-cli/internal/httpclient"
@@ -183,10 +185,31 @@ func TestPutProject(t *testing.T) {
 	}
 }
 
+func TestGetPostHogTokenStopsAtContextDeadline(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	defer server.Close()
+	defer close(release)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	_, err := GetPostHogToken(ctx, server.URL)
+	if !errors.Is(err, httpclient.ErrTimeout) {
+		t.Errorf("GetPostHogToken() = %v, want %v", err, httpclient.ErrTimeout)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("GetPostHogToken() returned after %v, want it to stop at the context deadline", elapsed)
+	}
+}
+
 func TestGetPostHogToken(t *testing.T) {
 	server, rec := jsonServer(t, http.StatusOK, `{"api_key":"1234","endpoint":"https://ph.example"}`)
 
-	got, err := GetPostHogToken(server.URL)
+	got, err := GetPostHogToken(context.Background(), server.URL)
 	if err != nil {
 		t.Fatalf("GetPostHogToken() = %v, want nil error", err)
 	}

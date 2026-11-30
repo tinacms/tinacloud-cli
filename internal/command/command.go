@@ -20,14 +20,25 @@ const (
 )
 
 type MisfireError struct {
-	Kind    MisfireKind
-	Path    []string
-	Input   string
-	message string
+	Kind  MisfireKind
+	Path  []string
+	Input string
 }
 
 func (e *MisfireError) Error() string {
-	return e.message
+	switch e.Kind {
+	case UnknownFlag:
+		return undefinedFlagPrefix + "-" + e.Input
+	case UnexpectedArgument:
+		return fmt.Sprintf("unexpected argument %q", e.Input)
+	default:
+		return fmt.Sprintf("unrecognized command %q", e.Input)
+	}
+}
+
+func flagName(arg string) string {
+	name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+	return name
 }
 
 type Command struct {
@@ -54,9 +65,9 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 		}
 		return nil
 	}
-	misfire := func(kind MisfireKind, input, message string) error {
+	misfire := func(kind MisfireKind, input string) error {
 		c.PrintUsage(os.Stderr, path)
-		return &MisfireError{Kind: kind, Path: slices.Clone(path), Input: input, message: message}
+		return &MisfireError{Kind: kind, Path: slices.Clone(path), Input: input}
 	}
 
 	if len(c.SubCommands) == 0 && helpRequested(args) {
@@ -71,7 +82,7 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 				return help(true)
 			}
 			if name, ok := strings.CutPrefix(err.Error(), undefinedFlagPrefix); ok {
-				return misfire(UnknownFlag, name, err.Error())
+				return misfire(UnknownFlag, flagName(name))
 			}
 			c.PrintUsage(os.Stderr, path)
 			return err
@@ -102,14 +113,13 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 	}
 
 	if len(c.SubCommands) == 0 && c.Run != nil {
-		return misfire(UnexpectedArgument, name, fmt.Sprintf("unexpected argument %q", name))
+		return misfire(UnexpectedArgument, name)
 	}
 
-	kind := UnknownCommand
 	if strings.HasPrefix(name, "-") {
-		kind = UnknownFlag
+		return misfire(UnknownFlag, flagName(name))
 	}
-	return misfire(kind, name, fmt.Sprintf("unrecognized command %q", name))
+	return misfire(UnknownCommand, name)
 }
 
 func helpRequested(args []string) bool {

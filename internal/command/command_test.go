@@ -235,9 +235,11 @@ func TestDispatchMisfire(t *testing.T) {
 	}{
 		{name: "unknown top-level command", args: []string{"projcet", "list"}, wantKind: UnknownCommand, wantInput: "projcet", wantMessage: `unrecognized command "projcet"`},
 		{name: "unknown subcommand", args: []string{"project", "ls"}, wantKind: UnknownCommand, wantPath: []string{"project"}, wantInput: "ls", wantMessage: `unrecognized command "ls"`},
-		{name: "unknown root flag", args: []string{"--verison"}, wantKind: UnknownFlag, wantInput: "-verison", wantMessage: "flag provided but not defined: -verison"},
-		{name: "unknown flag on a group", args: []string{"project", "--json"}, wantKind: UnknownFlag, wantPath: []string{"project"}, wantInput: "--json", wantMessage: `unrecognized command "--json"`},
-		{name: "unknown flag on a leaf", args: []string{"project", "list", "--jsno"}, wantKind: UnknownFlag, wantPath: []string{"project", "list"}, wantInput: "-jsno", wantMessage: "flag provided but not defined: -jsno"},
+		{name: "unknown root flag", args: []string{"--verison"}, wantKind: UnknownFlag, wantInput: "verison", wantMessage: "flag provided but not defined: -verison"},
+		{name: "unknown flag on a group", args: []string{"project", "--json"}, wantKind: UnknownFlag, wantPath: []string{"project"}, wantInput: "json", wantMessage: "flag provided but not defined: -json"},
+		{name: "unknown flag with a value on a group", args: []string{"project", "--org-id=secret"}, wantKind: UnknownFlag, wantPath: []string{"project"}, wantInput: "org-id", wantMessage: "flag provided but not defined: -org-id"},
+		{name: "unknown flag on a leaf", args: []string{"project", "list", "--jsno"}, wantKind: UnknownFlag, wantPath: []string{"project", "list"}, wantInput: "jsno", wantMessage: "flag provided but not defined: -jsno"},
+		{name: "unknown flag with a value on a leaf", args: []string{"project", "list", "--org=secret"}, wantKind: UnknownFlag, wantPath: []string{"project", "list"}, wantInput: "org", wantMessage: "flag provided but not defined: -org"},
 		{name: "unexpected argument", args: []string{"project", "list", "extra"}, wantKind: UnexpectedArgument, wantPath: []string{"project", "list"}, wantInput: "extra", wantMessage: `unexpected argument "extra"`},
 	}
 

@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,8 +11,8 @@ import (
 	"tina.io/tinacloud-cli/internal/httpclient"
 )
 
-func GetPostHogToken(endpoint string) (domain.GetV2PostHogTokenResponse, error) {
-	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/v2/posthog-token", endpoint), nil)
+func GetPostHogToken(ctx context.Context, endpoint string) (domain.GetV2PostHogTokenResponse, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/v2/posthog-token", endpoint), nil)
 	if err != nil {
 		return domain.GetV2PostHogTokenResponse{}, fmt.Errorf("failed to initialize request: %w", err)
 	}

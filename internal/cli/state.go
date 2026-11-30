@@ -1,17 +1,21 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"tina.io/tinacloud-cli/internal/auth"
 	"tina.io/tinacloud-cli/internal/config"
 	"tina.io/tinacloud-cli/internal/posthog"
 	"tina.io/tinacloud-cli/internal/requests"
 )
+
+const posthogTokenTimeout = 2 * time.Second
 
 type State struct {
 	config           config.Config
@@ -61,7 +65,10 @@ func resolveDistinctID() string {
 // No-op if already initialised.
 func (s *State) InitialisePostHog() error {
 	if s.posthog == nil {
-		posthogTokens, err := requests.GetPostHogToken(s.config.TinaCloud.IdentityEndpoint)
+		ctx, cancel := context.WithTimeout(context.Background(), posthogTokenTimeout)
+		defer cancel()
+
+		posthogTokens, err := requests.GetPostHogToken(ctx, s.config.TinaCloud.IdentityEndpoint)
 		if err != nil {
 			return fmt.Errorf("failed to get posthog tokens from tinacloud: %w", err)
 		}
