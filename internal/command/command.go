@@ -102,7 +102,7 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 
 	name, rest := args[0], args[1:]
 
-	if name == "-h" || name == "--help" {
+	if isHelpFlag(name) {
 		return help(true)
 	}
 
@@ -112,23 +112,24 @@ func (c *Command) dispatch(args []string, path []string, onHelp func(path []stri
 		}
 	}
 
+	if flag := flagName(name); strings.HasPrefix(name, "-") && flag != "" {
+		return misfire(UnknownFlag, flag)
+	}
 	if len(c.SubCommands) == 0 && c.Run != nil {
 		return misfire(UnexpectedArgument, name)
-	}
-
-	if strings.HasPrefix(name, "-") {
-		return misfire(UnknownFlag, flagName(name))
 	}
 	return misfire(UnknownCommand, name)
 }
 
 func helpRequested(args []string) bool {
-	for _, arg := range args {
-		if arg == "-h" || arg == "--help" {
-			return true
-		}
-	}
+	return slices.ContainsFunc(args, isHelpFlag)
+}
 
+func isHelpFlag(arg string) bool {
+	switch arg {
+	case "-h", "--h", "-help", "--help":
+		return true
+	}
 	return false
 }
 

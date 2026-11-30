@@ -172,7 +172,10 @@ func TestDispatchReportsHelp(t *testing.T) {
 		{name: "root without arguments", args: nil, want: []helpCall{{path: "", explicit: false}}},
 		{name: "group help flag", args: []string{"project", "--help"}, want: []helpCall{{path: "project", explicit: true}}},
 		{name: "group without subcommand", args: []string{"project"}, want: []helpCall{{path: "project", explicit: false}}},
+		{name: "group single-dash help flag", args: []string{"project", "-help"}, want: []helpCall{{path: "project", explicit: true}}},
 		{name: "leaf help flag", args: []string{"project", "list", "-h"}, want: []helpCall{{path: "project list", explicit: true}}},
+		{name: "leaf single-dash help flag without a flag set", args: []string{"project", "list", "-help"}, want: []helpCall{{path: "project list", explicit: true}}},
+		{name: "leaf single-dash help flag with a flag set", args: []string{"project", "create", "-help"}, want: []helpCall{{path: "project create", explicit: true}}},
 		{name: "leaf help flag after other flags", args: []string{"project", "create", "--name", "example", "--help"}, want: []helpCall{{path: "project create", explicit: true}}},
 		{name: "required input missing", args: []string{"project", "create"}, want: []helpCall{{path: "project create", explicit: false}}},
 		{name: "command runs", args: []string{"project", "list"}},
@@ -221,6 +224,9 @@ func TestDispatchMisfire(t *testing.T) {
 				{Name: "project", SubCommands: []*Command{
 					{Name: "list", Flags: listFlags, Run: run},
 				}},
+				{Name: "auth", SubCommands: []*Command{
+					{Name: "login", Run: run},
+				}},
 			},
 		}
 	}
@@ -240,6 +246,9 @@ func TestDispatchMisfire(t *testing.T) {
 		{name: "unknown flag with a value on a group", args: []string{"project", "--org-id=secret"}, wantKind: UnknownFlag, wantPath: []string{"project"}, wantInput: "org-id", wantMessage: "flag provided but not defined: -org-id"},
 		{name: "unknown flag on a leaf", args: []string{"project", "list", "--jsno"}, wantKind: UnknownFlag, wantPath: []string{"project", "list"}, wantInput: "jsno", wantMessage: "flag provided but not defined: -jsno"},
 		{name: "unknown flag with a value on a leaf", args: []string{"project", "list", "--org=secret"}, wantKind: UnknownFlag, wantPath: []string{"project", "list"}, wantInput: "org", wantMessage: "flag provided but not defined: -org"},
+		{name: "unknown flag on a leaf without flags", args: []string{"auth", "login", "--no-browser"}, wantKind: UnknownFlag, wantPath: []string{"auth", "login"}, wantInput: "no-browser", wantMessage: "flag provided but not defined: -no-browser"},
+		{name: "bare dashes on a group", args: []string{"project", "--"}, wantKind: UnknownCommand, wantPath: []string{"project"}, wantInput: "--", wantMessage: `unrecognized command "--"`},
+		{name: "bare dash on a leaf", args: []string{"auth", "login", "-"}, wantKind: UnexpectedArgument, wantPath: []string{"auth", "login"}, wantInput: "-", wantMessage: `unexpected argument "-"`},
 		{name: "unexpected argument", args: []string{"project", "list", "extra"}, wantKind: UnexpectedArgument, wantPath: []string{"project", "list"}, wantInput: "extra", wantMessage: `unexpected argument "extra"`},
 	}
 

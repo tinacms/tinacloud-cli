@@ -18,6 +18,7 @@ func TestRunTracksHelp(t *testing.T) {
 		{name: "root help flag", args: []string{"--help"}, wantExplicit: true},
 		{name: "bare invocation", args: nil},
 		{name: "group help flag", args: []string{"project", "-h"}, wantCommand: "project", wantExplicit: true},
+		{name: "group single-dash help flag", args: []string{"project", "-help"}, wantCommand: "project", wantExplicit: true},
 		{name: "group without subcommand", args: []string{"project"}, wantCommand: "project"},
 		{name: "leaf help flag", args: []string{"org", "list", "--help"}, wantCommand: "org list", wantExplicit: true},
 		{name: "deep leaf help flag", args: []string{"project", "update", "site-url", "add", "--help"}, wantCommand: "project update site-url add", wantExplicit: true},
@@ -58,6 +59,7 @@ func TestRunTracksMisfiredCommands(t *testing.T) {
 		{name: "mistyped top-level command", args: []string{"projcet", "list"}, wantReason: "unknown-command", wantInput: "projcet"},
 		{name: "shorthand subcommand", args: []string{"project", "ls"}, wantCommand: "project", wantReason: "unknown-command", wantInput: "ls"},
 		{name: "mistyped flag", args: []string{"org", "list", "--jsno"}, wantCommand: "org list", wantReason: "unknown-flag", wantInput: "jsno"},
+		{name: "flag on a command without flags", args: []string{"auth", "login", "--no-browser"}, wantCommand: "auth login", wantReason: "unknown-flag", wantInput: "no-browser"},
 		{name: "flag on a command group", args: []string{"org", "--json"}, wantCommand: "org", wantReason: "unknown-flag", wantInput: "json"},
 		{name: "unexpected argument", args: []string{"org", "list", "extra"}, wantCommand: "org list", wantReason: "unexpected-argument", wantInput: "extra"},
 	}
