@@ -260,17 +260,18 @@ func TestProjectLeaderboardLanding(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name, landing string
-		json          bool
+		name, landing, wantBranch string
+		json                      bool
 	}{
-		{name: "text", landing: `{"at":1735689600000,"branch":"feature","contributors":[{"userId":"1","name":"Alice","formerMember":false},{"userId":"2","name":null,"formerMember":true},{"userId":"3","name":null,"formerMember":false}]}`},
+		{name: "text", landing: `{"at":1735689600000,"branch":"feature","contributors":[{"userId":"1","name":"Alice","formerMember":true},{"userId":"2","name":null,"formerMember":true},{"userId":"3","name":null,"formerMember":false},{"userId":"4","name":"","formerMember":true},{"userId":"5","name":"","formerMember":false}]}`, wantBranch: "feature"},
+		{name: "missing branch", landing: `{"at":1735689600000,"contributors":[{"userId":"1","name":"Alice","formerMember":true},{"userId":"2","name":null,"formerMember":true},{"userId":"3","name":null,"formerMember":false},{"userId":"4","name":"","formerMember":true},{"userId":"5","name":"","formerMember":false}]}`, wantBranch: "default branch"},
 		{name: "json", landing: `{"at":1735689600000,"branch":"feature","contributors":[{"userId":"1","name":"Alice","formerMember":false},{"userId":"2","name":null,"formerMember":true},{"userId":"3","name":null,"formerMember":false}]}`, json: true},
 		{name: "missing", landing: "null"},
 		{name: "missing json", landing: "null", json: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				fmt.Fprintf(w, `{"entries":[],"landing":%s}`, tc.landing)
+				fmt.Fprintf(w, `{"entries":[{"rank":1,"name":"Alice","formerMember":true,"count":1},{"rank":2,"name":"","formerMember":true,"count":1},{"rank":3,"name":"","formerMember":false,"count":1}],"landing":%s}`, tc.landing)
 			}))
 			defer server.Close()
 			cfg := config.Config{}
@@ -314,9 +315,14 @@ func TestProjectLeaderboardLanding(t *testing.T) {
 					t.Errorf("output = %s, want landing omitted", data)
 				}
 			} else {
-				want := "Last landed on default branch at 2025-01-01T00:00:00Z by Alice, Former member, No name set"
+				want := "Last landed on " + tc.wantBranch + " at 2025-01-01T00:00:00Z by Alice, Former member, Unknown member, Former member, Unknown member"
 				if (tc.landing != "null" && !strings.Contains(string(data), want)) || (tc.landing == "null" && strings.Contains(string(data), "Last landed")) {
 					t.Errorf("output = %s, want landing line present = %t", data, tc.landing != "null")
+				}
+				for _, name := range []string{"Alice", "Former member", "Unknown member"} {
+					if !strings.Contains(string(data), ".  "+name+"  ") {
+						t.Errorf("output = %s, want table entry for %q", data, name)
+					}
 				}
 			}
 		})

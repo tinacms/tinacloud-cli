@@ -96,30 +96,24 @@ func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Comm
 			if out.Landing != nil {
 				var names []string
 				for _, contributor := range out.Landing.Contributors {
-					name := "No name set"
+					var name string
 					if contributor.Name != nil {
 						name = *contributor.Name
-					} else if contributor.FormerMember {
-						name = "Former member"
 					}
-					names = append(names, name)
+					names = append(names, memberName(name, contributor.FormerMember))
 				}
-				fmt.Fprintf(writer, "Last landed on default branch at %s by %s\n", time.UnixMilli(out.Landing.At).UTC().Format(time.RFC3339), strings.Join(names, ", "))
+				branch := out.Landing.Branch
+				if branch == "" {
+					branch = "default branch"
+				}
+				fmt.Fprintf(writer, "Last landed on %s at %s by %s\n", branch, time.UnixMilli(out.Landing.At).UTC().Format(time.RFC3339), strings.Join(names, ", "))
 			}
 			for _, entry := range out.Entries {
 				if !*allFlag && entry.Count == 0 {
 					continue
 				}
 
-				name := entry.Name
-				if len(name) == 0 {
-					if entry.FormerMember {
-						name = "Former member"
-					} else {
-						name = "Unknown member"
-					}
-				}
-				fmt.Fprintf(writer, "\t- %d.\t%s\t%d\n", entry.Rank, name, entry.Count)
+				fmt.Fprintf(writer, "\t- %d.\t%s\t%d\n", entry.Rank, memberName(entry.Name, entry.FormerMember), entry.Count)
 			}
 
 			err = writer.Flush()
@@ -130,6 +124,16 @@ func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Comm
 			return nil
 		},
 	}
+}
+
+func memberName(name string, formerMember bool) string {
+	if name != "" {
+		return name
+	}
+	if formerMember {
+		return "Former member"
+	}
+	return "Unknown member"
 }
 
 func periodDates(period string, now time.Time) (string, string, error) {
