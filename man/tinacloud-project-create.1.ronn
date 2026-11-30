@@ -34,9 +34,10 @@ Create a new TinaCloud project.
 
 ## ENVIRONMENT
 
-  * `GITHUB_TOKEN`, `GH_TOKEN`:
-    GitHub token TinaCloud uses to check you can push to the repo. When
-    neither is set, the token from `gh auth token` is used.
+  * `GH_TOKEN`, `GITHUB_TOKEN`:
+    GitHub token TinaCloud uses to check you can push to the repo. Required.
+    `GH_TOKEN` wins when both are set. To reuse a GitHub CLI login, run with
+    `GH_TOKEN=$(gh auth token)`.
 
 ## EXAMPLES
 
