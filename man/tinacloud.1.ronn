@@ -1,5 +1,4 @@
-tinacloud(1) -- A CLI tool to interact with TinaCloud related services
-======================================================================
+# tinacloud(1) -- A CLI tool to interact with TinaCloud related services
 
 ## SYNOPSIS
 
@@ -12,41 +11,44 @@ TinaCloud related actions from the CLI.
 
 ## OPTIONS
 
-  * `auth`:
-    Authenticate with TinaCloud
+- `auth`:
+  Authenticate with TinaCloud
 
-  * `org`:
-    Interact with organizations
+- `org`:
+  Interact with organizations
 
-  * `project`:
-    Interact with projects
+- `project`:
+  Interact with projects
 
-  * `configure`:
-    Configure a local Tina project
+- `activity`:
+  Display your TinaCloud contributions
 
-  * `completion`:
-    Generate shell completion scripts
+- `configure`:
+  Configure a local Tina project
 
-  * `-v`, `--version`:
-    Print the current installed version
+- `completion`:
+  Generate shell completion scripts
 
-  * `-h`, `--help`:
-    Print the help menu
+- `-v`, `--version`:
+  Print the current installed version
+
+- `-h`, `--help`:
+  Print the help menu
 
 ## EXAMPLES
 
 Sign in, then configure the TinaCMS project in the current directory:
 
-	$ tinacloud auth login
-	$ tinacloud configure
+    $ tinacloud auth login
+    $ tinacloud configure
 
 List the projects for an organisation:
 
-	$ tinacloud project list --org-id <organization-id>
+    $ tinacloud project list --org-id <organization-id>
 
 Print a machine-readable result:
 
-	$ tinacloud org list --json
+    $ tinacloud org list --json
 
 ## SEE ALSO
 

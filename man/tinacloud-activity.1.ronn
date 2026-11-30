@@ -1,0 +1,41 @@
+# tinacloud-activity(1) -- Display your TinaCloud contributions
+
+## DESCRIPTION
+
+Shows how many content changes (contributions) the signed in user has made to their respective projects
+
+## SYNOPSIS
+
+`tinacloud activity`
+
+## OPTIONS
+
+- `--period`:
+  Calendar period: `today`, `yesterday`, `last-7-days`, `last-30-days`, `this-week`, `last-week`, `this-month`, `last-month`, `this-year`, or `last-year`. Defaults to `last-month`. Cannot be combined with `--from` or `--to`.
+
+- `--from`:
+  Start date (UTC). Must be used with `--to`.
+
+- `--to`:
+  End date (UTC). Must be used with `--from`
+
+- `--json`:
+  Print the result as JSON
+
+## EXAMPLES
+
+Show your activity for the previous calendar month:
+
+    $ tinacloud activity
+
+Show your activity for the last 7 days:
+
+    $ tinacloud activity --period last-7-days
+
+Show your activity for a custom range as JSON:
+
+    $ tinacloud activity --from 2026-01-01 --to 2026-03-31 --json
+
+## COPYRIGHT
+
+Copyright 2026 TinaCMS
