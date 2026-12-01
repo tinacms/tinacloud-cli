@@ -462,17 +462,20 @@ pause "Press Enter for Stage 6"
 
 # ── Stage 6: Live Homebrew smoke test ─────────────────────────────────────
 stage "Live Homebrew smoke test"
-say "Verify end-to-end installation, version output, and clean removal via Homebrew."
+say "Verify end-to-end installation, formula audit, version output, and clean removal via Homebrew."
 note "Commands:"
 note "  brew update"
 note "  brew install $tap_formula"
+note "  brew audit --strict $tap_formula"
 note "  \"\$(brew --prefix)/bin/tinacloud\" --version"
 note "  brew uninstall tinacloud"
+note "  brew untap tinacms/tap"
 
 if confirm "Run live Homebrew smoke test now?"; then
   local brew_prefix brew_bin smoke_version
   brew update
   brew install "$tap_formula"
+  brew audit --strict "$tap_formula"
   brew_prefix="$(brew --prefix)"
   brew_bin="${brew_prefix}/bin/tinacloud"
   if [[ ! -x "$brew_bin" ]]; then
@@ -486,10 +489,10 @@ if confirm "Run live Homebrew smoke test now?"; then
     return 1
   fi
   brew uninstall tinacloud
+  brew untap tinacms/tap
   say "  ✓ Homebrew smoke test passed"
-  note "The tinacms/tap tap remains tapped locally; run 'brew untap tinacms/tap' if you prefer to remove it."
 else
-  SKIPPED+=("Live Homebrew smoke test: brew update && brew install $tap_formula && \"\$(brew --prefix)/bin/tinacloud\" --version && brew uninstall tinacloud")
+  SKIPPED+=("Live Homebrew smoke test: brew update && brew install $tap_formula && brew audit --strict $tap_formula && \"\$(brew --prefix)/bin/tinacloud\" --version && brew uninstall tinacloud && brew untap tinacms/tap")
   warn "Skipped live Homebrew smoke test."
 fi
 

@@ -69,7 +69,11 @@ $ mv build/man/* /usr/local/share/man/man1/
 
 ```sh
 brew uninstall tinacloud
+brew untap tinacms/tap
 ```
+
+Running `brew untap tinacms/tap` removes the tap after uninstall so Homebrew's
+tap-trust check does not warn about an unused untrusted tap.
 
 #### Install script (default `~/.local/bin`)
 
