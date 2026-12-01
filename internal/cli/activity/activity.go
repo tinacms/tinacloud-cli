@@ -25,7 +25,6 @@ type activityJSONOutput struct {
 
 type ProjectTotal struct {
 	ProjectID string
-	Name      string
 	OrgID     string
 	Count     int
 }
@@ -68,13 +67,21 @@ func Command(cfg config.Config) *command.Command {
 
 			a := out.Activity
 			fmt.Fprintf(writer, "Activity %s to %s: %d changes\n", a.From, a.To, a.Total)
-			fmt.Fprintln(writer, "Projects:")
+			fmt.Fprint(writer, "\nProjects:\n")
 			totals := projectTotals(a.Days)
-			addProjectNames(totals, cfg.TinaCloud.IdentityEndpoint, accessToken)
+			names := make(map[string]map[string]string)
 			for _, p := range totals {
-				fmt.Fprintf(writer, "\t- %s (org %s): %d\n", p.Name, p.OrgID, p.Count)
+				if _, fetched := names[p.OrgID]; !fetched {
+					names[p.OrgID] = make(map[string]string)
+					if projects, err := requests.GetProjects(cfg.TinaCloud.IdentityEndpoint, accessToken, p.OrgID); err == nil {
+						for _, project := range projects {
+							names[p.OrgID][project.ID] = project.Name
+						}
+					}
+				}
+				fmt.Fprintf(writer, "\t- %s (org %s): %d\n", cmp.Or(names[p.OrgID][p.ProjectID], p.ProjectID), p.OrgID, p.Count)
 			}
-			fmt.Fprintln(writer, "Days:")
+			fmt.Fprint(writer, "\nDays:\n")
 			for _, d := range a.Days {
 				if d.Count == 0 {
 					continue
@@ -117,22 +124,6 @@ func projectTotals(days []domain.DailyCount) []ProjectTotal {
 	return result
 }
 
-func addProjectNames(totals []ProjectTotal, endpoint, accessToken string) {
-	names := make(map[string]map[string]string)
-	for i := range totals {
-		orgID := totals[i].OrgID
-		if _, fetched := names[orgID]; !fetched {
-			names[orgID] = make(map[string]string)
-			if projects, err := requests.GetProjects(endpoint, accessToken, orgID); err == nil {
-				for _, p := range projects {
-					names[orgID][p.ID] = p.Name
-				}
-			}
-		}
-		totals[i].Name = cmp.Or(names[orgID][totals[i].ProjectID], totals[i].ProjectID)
-	}
-}
-
 func resolveDateRange(period, from, to string, periodSet, fromSet, toSet bool, now time.Time) (string, string, error) {
 	if periodSet && (fromSet || toSet) {
 		return "", "", errors.New("--period cannot be combined with --from or --to")
@@ -141,7 +132,10 @@ func resolveDateRange(period, from, to string, periodSet, fromSet, toSet bool, n
 		return "", "", errors.New("--from and --to must be used together")
 	}
 	if !fromSet {
-		from, to, err := ParsePeriod(period, now)
+		if !slices.Contains(activityPeriods, period) {
+			return "", "", fmt.Errorf("failed to parse time period: unsupported period: %s", period)
+		}
+		from, to, err := utils.PeriodRange(period, now)
 		if err != nil {
 			return "", "", fmt.Errorf("failed to parse time period: %w", err)
 		}
@@ -173,11 +167,10 @@ func runActivity(cfg config.Config, from, to string) (activityJSONOutput, string
 	}, tokens.AccessToken, nil
 }
 
-var activityPeriods = []string{"today", "yesterday", "last-7-days", "last-30-days", "this-week", "last-week", "this-month", "last-month", "this-year", "last-year"}
-
-func ParsePeriod(period string, now time.Time) (string, string, error) {
-	if !slices.Contains(activityPeriods, period) {
-		return "", "", fmt.Errorf("unsupported period: %s", period)
-	}
-	return utils.PeriodRange(period, now)
+var activityPeriods = []string{
+	"today", "yesterday",
+	"last-7-days", "last-30-days",
+	"this-week", "last-week",
+	"this-month", "last-month",
+	"this-year", "last-year",
 }
