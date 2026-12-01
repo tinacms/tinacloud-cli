@@ -279,12 +279,14 @@ pause "All prerequisites passed. Press Enter for Stage 2"
 stage "Create public $tap_repo repository"
 say "Homebrew users will install via 'brew install $tap_formula', which requires a public $tap_repo repository."
 
+local visibility=""
 if gh repo view "$tap_repo" >/dev/null 2>&1; then
-  local visibility
   visibility="$(gh repo view "$tap_repo" --json visibility --jq .visibility 2>/dev/null || echo "UNKNOWN")"
   say "  ✓ $tap_repo already exists (visibility: $visibility); skipping repository creation."
   if [[ "$visibility" != "PUBLIC" ]]; then
     warn "$tap_repo is not PUBLIC (detected: $visibility). Homebrew taps must be public for unauthenticated 'brew install'."
+    warn "Change $tap_repo visibility to Public in GitHub repository settings and re-run this wizard."
+    return 1
   fi
   pause "Press Enter for Stage 3"
 else
@@ -314,22 +316,29 @@ else
     warn "$tap_repo is still not accessible via gh. Create the repository and re-run this wizard."
     return 1
   fi
-  if (( created_via_cli )); then
-    pause "Press Enter for Stage 3"
+
+  visibility="$(gh repo view "$tap_repo" --json visibility --jq .visibility 2>/dev/null || echo "UNKNOWN")"
+  if [[ "$visibility" != "PUBLIC" ]]; then
+    warn "$tap_repo is not PUBLIC (detected: $visibility). Homebrew taps must be public for unauthenticated 'brew install'."
+    warn "Change $tap_repo visibility to Public in GitHub repository settings and re-run this wizard."
+    return 1
   fi
+  say "  ✓ verified $tap_repo visibility is $visibility"
+  pause "Press Enter for Stage 3"
 fi
 
 # ── Stage 3: Authorize release-bot-allow-prs-and-push GitHub App ──────────
 stage "Authorize release-bot-allow-prs-and-push GitHub App"
-say "Grant the release bot app access to $tap_repo so future releases automatically update Formula/tinacloud.rb."
+say "Ensure the release bot app has access to $tap_repo without revoking existing repository access (such as tinacloud-cli)."
 open_url "$installations_url"
 step "Locate 'release-bot-allow-prs-and-push' under Installed GitHub Apps and click 'Configure'."
-step "Under 'Repository access', choose 'Only select repositories'."
-step "Open the 'Select repositories' dropdown and add 'homebrew-tap' ($tap_repo)."
+step "Under 'Repository access', preserve existing access:"
+say "    - If already set to 'All repositories', leave it as 'All repositories' (do not switch to 'Only select repositories')."
+say "    - If set to 'Only select repositories', keep existing repositories (such as 'tinacloud-cli') selected and add 'homebrew-tap' ($tap_repo)."
 step "Confirm the app permissions include 'Contents: Read and write' (already used for tinacloud-cli releases)."
-step "Click 'Save' to apply the updated repository access."
+step "Click 'Save' if you made changes."
 note "Used by .github/workflows/release.yml via actions/create-github-app-token (owner: tinacms, repositories: homebrew-tap)."
-pause "Press Enter once release-bot-allow-prs-and-push has been saved with access to homebrew-tap"
+pause "Press Enter once release-bot-allow-prs-and-push is configured with access to homebrew-tap"
 
 # ── Stage 4: Backfill checksums.txt on v0.2.0 release ─────────────────────
 stage "Backfill checksums.txt on $release_tag release"
@@ -457,18 +466,30 @@ say "Verify end-to-end installation, version output, and clean removal via Homeb
 note "Commands:"
 note "  brew update"
 note "  brew install $tap_formula"
-note "  tinacloud --version"
+note "  \"\$(brew --prefix)/bin/tinacloud\" --version"
 note "  brew uninstall tinacloud"
 
 if confirm "Run live Homebrew smoke test now?"; then
+  local brew_prefix brew_bin smoke_version
   brew update
   brew install "$tap_formula"
-  tinacloud --version
+  brew_prefix="$(brew --prefix)"
+  brew_bin="${brew_prefix}/bin/tinacloud"
+  if [[ ! -x "$brew_bin" ]]; then
+    warn "Expected installed Homebrew binary at $brew_bin, but it was not found or is not executable."
+    return 1
+  fi
+  smoke_version="$("$brew_bin" --version)"
+  say "  $brew_bin --version -> $smoke_version"
+  if [[ "$smoke_version" != "$release_tag" ]]; then
+    warn "Expected $brew_bin --version to match $release_tag, got: $smoke_version"
+    return 1
+  fi
   brew uninstall tinacloud
   say "  ✓ Homebrew smoke test passed"
   note "The tinacms/tap tap remains tapped locally; run 'brew untap tinacms/tap' if you prefer to remove it."
 else
-  SKIPPED+=("Live Homebrew smoke test: brew update && brew install $tap_formula && tinacloud --version && brew uninstall tinacloud")
+  SKIPPED+=("Live Homebrew smoke test: brew update && brew install $tap_formula && \"\$(brew --prefix)/bin/tinacloud\" --version && brew uninstall tinacloud")
   warn "Skipped live Homebrew smoke test."
 fi
 

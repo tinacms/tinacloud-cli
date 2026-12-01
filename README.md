@@ -39,7 +39,7 @@ the `INSTALL_PATH`, `MAN_PATH`, and `VERSION` environment variables:
 curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | INSTALL_PATH=$HOME/bin VERSION=v0.2.0 bash
 ```
 
-### Any Platform
+### Manual Download (Any Platform)
 Download and extract the archive file for your platform from the latest release
 on the [GitHub releases
 page](https://github.com/tinacms/tinacloud-cli/releases/).
@@ -85,6 +85,8 @@ If you set `INSTALL_PATH` or `MAN_PATH` when installing, remove
 ```sh
 rm -f /usr/local/bin/tinacloud /usr/local/share/man/man1/tinacloud*.1
 ```
+
+This also covers removing binaries and manual pages built from source into `/usr/local`.
 
 #### Clear cached authentication tokens
 

@@ -255,23 +255,32 @@ extract_expected_checksum() {
     printf '%s' "$expected"
 }
 
-require_sha256_tool() {
-    command -v sha256sum >/dev/null 2>&1 ||
-        command -v shasum >/dev/null 2>&1 ||
-        die "SHA256 verification requires either sha256sum or shasum, but neither was found in PATH."
-}
-
-compute_sha256() {
-    local file="$1"
-    local raw=""
-
+detect_sha256_tool() {
     if command -v sha256sum >/dev/null 2>&1; then
-        raw="$(sha256sum "$file")"
+        printf 'sha256sum'
     elif command -v shasum >/dev/null 2>&1; then
-        raw="$(shasum -a 256 "$file")"
+        printf 'shasum'
     else
         die "SHA256 verification requires either sha256sum or shasum, but neither was found in PATH."
     fi
+}
+
+compute_sha256() {
+    local tool="$1"
+    local file="$2"
+    local raw=""
+
+    case "$tool" in
+        sha256sum)
+            raw="$(sha256sum "$file")"
+            ;;
+        shasum)
+            raw="$(shasum -a 256 "$file")"
+            ;;
+        *)
+            die "Unsupported SHA256 tool: ${tool}"
+            ;;
+    esac
 
     local digest="${raw%%[[:space:]]*}"
     if [[ ! "$digest" =~ ^[0-9a-fA-F]{64}$ ]]; then
@@ -287,7 +296,8 @@ main() {
 
     command -v curl >/dev/null 2>&1 || die "curl is required to install TinaCloud CLI."
     command -v tar >/dev/null 2>&1 || die "tar is required to install TinaCloud CLI."
-    require_sha256_tool
+    local sha256_tool
+    sha256_tool="$(detect_sha256_tool)"
 
     check_writable_dir "$INSTALL_PATH" "INSTALL_PATH"
     check_writable_dir "$MAN_PATH" "MAN_PATH"
@@ -322,7 +332,7 @@ main() {
     fi
 
     local actual_sha256
-    actual_sha256="$(compute_sha256 "$archive_file")"
+    actual_sha256="$(compute_sha256 "$sha256_tool" "$archive_file")"
     actual_sha256="$(printf '%s' "$actual_sha256" | tr '[:upper:]' '[:lower:]')"
     if [[ "$actual_sha256" != "$expected_sha256" ]]; then
         die "SHA256 checksum mismatch for ${archive_name}: expected ${expected_sha256}, got ${actual_sha256}"
@@ -378,11 +388,16 @@ main() {
         resolved_real="$(canonical_path "$resolved_bin")"
         installed_real="$(canonical_path "$installed_bin")"
         if [[ "$resolved_real" != "$installed_real" ]]; then
-            local quoted_resolved_bin
-            quoted_resolved_bin="$(shell_quote "$resolved_bin")"
             warn "Another tinacloud binary at ${resolved_bin} appears earlier in PATH and shadows ${installed_bin}."
-            printf 'Remove the older binary to avoid running the wrong version:\n' >&2
-            printf '  rm %s\n' "$quoted_resolved_bin" >&2
+            if [[ "$resolved_real" == */Cellar/tinacloud/* ]]; then
+                printf 'It appears to be managed by Homebrew. Uninstall it to avoid running the wrong version:\n' >&2
+                printf '  brew uninstall tinacloud\n' >&2
+            else
+                local quoted_resolved_bin
+                quoted_resolved_bin="$(shell_quote "$resolved_bin")"
+                printf 'Remove the older binary to avoid running the wrong version:\n' >&2
+                printf '  rm %s\n' "$quoted_resolved_bin" >&2
+            fi
         fi
     fi
 

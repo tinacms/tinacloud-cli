@@ -1,3 +1,4 @@
+// The render-homebrew-formula command renders a Homebrew Ruby formula from release checksums.
 package main
 
 import (
@@ -27,7 +28,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) (err error) {
 	checksumsPath := fs.String("checksums", "", "path to checksums.txt or - for stdin")
 
 	if parseErr := fs.Parse(args); parseErr != nil {
-		return fmt.Errorf("parsing flags: %w", parseErr)
+		return fmt.Errorf("parsing flags: %v", parseErr)
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected positional arguments: %s", strings.Join(fs.Args(), " "))
@@ -43,15 +44,15 @@ func run(args []string, stdin io.Reader, stdout io.Writer) (err error) {
 	if *checksumsPath != "-" {
 		absPath, absErr := filepath.Abs(*checksumsPath)
 		if absErr != nil {
-			return fmt.Errorf("resolving checksums path: %w", absErr)
+			return fmt.Errorf("resolving checksums path: %v", absErr)
 		}
 		f, openErr := os.OpenInRoot(filepath.Dir(absPath), filepath.Base(absPath))
 		if openErr != nil {
-			return fmt.Errorf("opening checksums file: %w", openErr)
+			return fmt.Errorf("opening checksums file: %v", openErr)
 		}
 		defer func() {
 			if closeErr := f.Close(); closeErr != nil && err == nil {
-				err = fmt.Errorf("closing checksums file: %w", closeErr)
+				err = fmt.Errorf("closing checksums file: %v", closeErr)
 			}
 		}()
 		reader = f
@@ -62,7 +63,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) (err error) {
 		return renderErr
 	}
 	if _, writeErr := io.WriteString(stdout, formula); writeErr != nil {
-		return fmt.Errorf("writing formula: %w", writeErr)
+		return fmt.Errorf("writing formula: %v", writeErr)
 	}
 	return nil
 }

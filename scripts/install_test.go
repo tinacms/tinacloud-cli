@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -118,7 +119,7 @@ func newReleaseServer(t *testing.T, files map[string][]byte) *httptest.Server {
 		}
 		w.WriteHeader(http.StatusOK)
 		if _, err := w.Write(body); err != nil {
-			t.Errorf("http response write failed for %s: %v", r.URL.Path, err)
+			t.Errorf("w.Write(%q) error = %v, want nil", r.URL.Path, err)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -160,28 +161,42 @@ func runInstaller(t *testing.T, cfg installerEnv) (string, error) {
 	return string(out), err
 }
 
-func assertDirEmpty(t *testing.T, dir string) {
-	t.Helper()
-
+func checkDirEmpty(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("os.ReadDir(%q): %v", dir, err)
+		return fmt.Errorf("os.ReadDir(%q) error = %v, want nil", dir, err)
 	}
 	if len(entries) != 0 {
 		var names []string
 		for _, entry := range entries {
 			names = append(names, entry.Name())
 		}
-		t.Errorf("directory %q not empty; remaining entries: %v", dir, names)
+		return fmt.Errorf("os.ReadDir(%q) = %v, want empty", dir, names)
 	}
+	return nil
 }
 
-func assertPathNotExist(t *testing.T, path string) {
+func checkPathNotExist(path string) error {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("os.Stat(%q) error = %v, want %v", path, err, os.ErrNotExist)
+	}
+	return nil
+}
+
+func makeReadOnlyDir(t *testing.T, path string) {
 	t.Helper()
 
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("os.Stat(%q) = %v, want not-exist error", path, err)
+	if err := os.MkdirAll(path, 0o750); err != nil {
+		t.Fatalf("os.MkdirAll(%q, 0o750) error = %v, want nil", path, err)
 	}
+	if err := os.Chmod(path, 0o555); err != nil {
+		t.Fatalf("os.Chmod(%q, 0o555) error = %v, want nil", path, err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(path, 0o750); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("cleanup os.Chmod(%q, 0o750) error = %v, want nil", path, err)
+		}
+	})
 }
 
 type restrictedPathOptions struct {
@@ -193,7 +208,7 @@ func writeExecutableScript(t *testing.T, path, content string) {
 	t.Helper()
 
 	if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
-		t.Fatalf("os.WriteFile(%q): %v", path, err)
+		t.Fatalf("os.WriteFile(%q) error = %v, want nil", path, err)
 	}
 }
 
@@ -214,10 +229,11 @@ func makeRestrictedPath(t *testing.T, opts restrictedPathOptions) (string, strin
 	for _, tool := range baseTools {
 		toolPath, err := exec.LookPath(tool)
 		if err != nil {
-			t.Fatalf("exec.LookPath(%q): %v", tool, err)
+			t.Fatalf("exec.LookPath(%q) error = %v, want nil", tool, err)
 		}
-		if err := os.Symlink(toolPath, filepath.Join(binDir, tool)); err != nil {
-			t.Fatalf("os.Symlink(%q): %v", tool, err)
+		linkPath := filepath.Join(binDir, tool)
+		if err = os.Symlink(toolPath, linkPath); err != nil {
+			t.Fatalf("os.Symlink(%q, %q) error = %v, want nil", toolPath, linkPath, err)
 		}
 	}
 
@@ -226,11 +242,13 @@ func makeRestrictedPath(t *testing.T, opts restrictedPathOptions) (string, strin
 		if realPath, err := exec.LookPath("sha256sum"); err == nil {
 			body = fmt.Sprintf("#!/bin/sh\nprintf 'sha256sum %%s\\n' \"$*\" >> %s\nexec %s \"$@\"\n",
 				shellSingleQuote(traceFile), shellSingleQuote(realPath))
-		} else if shasumPath, err := exec.LookPath("shasum"); err == nil {
+		} else {
+			shasumPath, fallbackErr := exec.LookPath("shasum")
+			if fallbackErr != nil {
+				t.Fatal("neither sha256sum nor shasum found on host")
+			}
 			body = fmt.Sprintf("#!/bin/sh\nprintf 'sha256sum %%s\\n' \"$*\" >> %s\nexec %s -a 256 \"$@\"\n",
 				shellSingleQuote(traceFile), shellSingleQuote(shasumPath))
-		} else {
-			t.Fatal("neither sha256sum nor shasum found on host")
 		}
 		writeExecutableScript(t, filepath.Join(binDir, "sha256sum"), body)
 	}
@@ -240,11 +258,13 @@ func makeRestrictedPath(t *testing.T, opts restrictedPathOptions) (string, strin
 		if realPath, err := exec.LookPath("shasum"); err == nil {
 			body = fmt.Sprintf("#!/bin/sh\nprintf 'shasum %%s\\n' \"$*\" >> %s\nexec %s \"$@\"\n",
 				shellSingleQuote(traceFile), shellSingleQuote(realPath))
-		} else if sha256sumPath, err := exec.LookPath("sha256sum"); err == nil {
+		} else {
+			sha256sumPath, fallbackErr := exec.LookPath("sha256sum")
+			if fallbackErr != nil {
+				t.Fatal("neither shasum nor sha256sum found on host")
+			}
 			body = fmt.Sprintf("#!/bin/sh\nprintf 'shasum %%s\\n' \"$*\" >> %s\nif [ \"${1:-}\" != \"-a\" ] || [ \"${2:-}\" != \"256\" ]; then\n  exit 2\nfi\nshift 2\nexec %s \"$@\"\n",
 				shellSingleQuote(traceFile), shellSingleQuote(sha256sumPath))
-		} else {
-			t.Fatal("neither shasum nor sha256sum found on host")
 		}
 		writeExecutableScript(t, filepath.Join(binDir, "shasum"), body)
 	}
@@ -278,29 +298,31 @@ func TestInstallDefaultUserLocal(t *testing.T) {
 		pathEnv:        defaultBinDir + string(os.PathListSeparator) + os.Getenv("PATH"),
 	})
 	if err != nil {
-		t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+		t.Fatalf("runInstaller(home=%q) error = %v, want nil\noutput:\n%s", homeDir, err, out)
 	}
 
 	installedBin := filepath.Join(defaultBinDir, "tinacloud")
 	if info, statErr := os.Stat(installedBin); statErr != nil {
-		t.Fatalf("installed binary missing at %q: %v", installedBin, statErr)
+		t.Fatalf("os.Stat(%q) error = %v, want nil", installedBin, statErr)
 	} else if info.Mode()&0o111 == 0 {
-		t.Errorf("installed binary %q is not executable: mode %v", installedBin, info.Mode())
+		t.Errorf("os.Stat(%q).Mode() = %v, want executable mode (0o111 bits set)", installedBin, info.Mode())
 	}
 
 	for name, wantBody := range manPages {
 		manFile := filepath.Join(defaultManDir, name)
 		gotBody, readErr := os.ReadFile(manFile)
 		if readErr != nil {
-			t.Errorf("reading installed man page %q: %v", manFile, readErr)
+			t.Errorf("os.ReadFile(%q) error = %v, want nil", manFile, readErr)
 			continue
 		}
 		if string(gotBody) != wantBody {
-			t.Errorf("man page %q = %q, want %q", manFile, string(gotBody), wantBody)
+			t.Errorf("os.ReadFile(%q) = %q, want %q", manFile, string(gotBody), wantBody)
 		}
 	}
 
-	assertDirEmpty(t, tmpDir)
+	if checkErr := checkDirEmpty(tmpDir); checkErr != nil {
+		t.Error(checkErr)
+	}
 
 	wantSubstrings := []string{
 		"tinacloud version v0.2.0",
@@ -311,7 +333,7 @@ func TestInstallDefaultUserLocal(t *testing.T) {
 	}
 	for _, want := range wantSubstrings {
 		if !strings.Contains(out, want) {
-			t.Errorf("installer output missing %q\noutput:\n%s", want, out)
+			t.Errorf("runInstaller(home=%q) output:\n%s\nwant substring %q", homeDir, out, want)
 		}
 	}
 
@@ -323,7 +345,7 @@ func TestInstallDefaultUserLocal(t *testing.T) {
 	}
 	for _, unwanted := range unwantedSubstrings {
 		if strings.Contains(out, unwanted) {
-			t.Errorf("installer output unexpectedly contains %q\noutput:\n%s", unwanted, out)
+			t.Errorf("runInstaller(home=%q) output:\n%s\ndid not want substring %q", homeDir, out, unwanted)
 		}
 	}
 }
@@ -384,12 +406,18 @@ func TestInstallChecksumFailClosed(t *testing.T) {
 				manPath:        manDir,
 			})
 			if err == nil {
-				t.Fatalf("runInstaller() succeeded, want non-zero error\noutput:\n%s", out)
+				t.Fatalf("runInstaller(%q) error = nil, want non-zero error\noutput:\n%s", tt.name, out)
 			}
 
-			assertPathNotExist(t, installDir)
-			assertPathNotExist(t, manDir)
-			assertDirEmpty(t, tmpDir)
+			if checkErr := checkPathNotExist(installDir); checkErr != nil {
+				t.Error(checkErr)
+			}
+			if checkErr := checkPathNotExist(manDir); checkErr != nil {
+				t.Error(checkErr)
+			}
+			if checkErr := checkDirEmpty(tmpDir); checkErr != nil {
+				t.Error(checkErr)
+			}
 		})
 	}
 }
@@ -423,18 +451,18 @@ func TestInstallSHA256Tools(t *testing.T) {
 			manPath:        manDir,
 		})
 		if err != nil {
-			t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+			t.Fatalf("runInstaller(sha256sum+shasum) error = %v, want nil\noutput:\n%s", err, out)
 		}
 
 		trace, readErr := os.ReadFile(traceFile)
 		if readErr != nil {
-			t.Fatalf("os.ReadFile(%q): %v", traceFile, readErr)
+			t.Fatalf("os.ReadFile(%q) error = %v, want nil", traceFile, readErr)
 		}
 		if !strings.Contains(string(trace), "sha256sum ") {
-			t.Errorf("trace %q did not record sha256sum invocation", string(trace))
+			t.Errorf("os.ReadFile(%q) = %q, want substring %q", traceFile, string(trace), "sha256sum ")
 		}
 		if strings.Contains(string(trace), "shasum ") {
-			t.Errorf("trace %q unexpectedly recorded shasum invocation", string(trace))
+			t.Errorf("os.ReadFile(%q) = %q, did not want substring %q", traceFile, string(trace), "shasum ")
 		}
 	})
 
@@ -462,15 +490,15 @@ func TestInstallSHA256Tools(t *testing.T) {
 			manPath:        manDir,
 		})
 		if err != nil {
-			t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+			t.Fatalf("runInstaller(shasum-only) error = %v, want nil\noutput:\n%s", err, out)
 		}
 
 		trace, readErr := os.ReadFile(traceFile)
 		if readErr != nil {
-			t.Fatalf("os.ReadFile(%q): %v", traceFile, readErr)
+			t.Fatalf("os.ReadFile(%q) error = %v, want nil", traceFile, readErr)
 		}
 		if !strings.Contains(string(trace), "shasum -a 256 ") {
-			t.Errorf("trace %q did not record shasum -a 256 invocation", string(trace))
+			t.Errorf("os.ReadFile(%q) = %q, want substring %q", traceFile, string(trace), "shasum -a 256 ")
 		}
 	})
 
@@ -497,15 +525,21 @@ func TestInstallSHA256Tools(t *testing.T) {
 			manPath:        manDir,
 		})
 		if err == nil {
-			t.Fatalf("runInstaller() succeeded without SHA256 tool, want error\noutput:\n%s", out)
+			t.Fatalf("runInstaller(no sha256 tool) error = nil, want non-zero error\noutput:\n%s", out)
 		}
 		if !strings.Contains(out, "sha256sum") || !strings.Contains(out, "shasum") {
-			t.Errorf("error output %q should mention both sha256sum and shasum", out)
+			t.Errorf("runInstaller(no sha256 tool) output = %q, want substrings %q and %q", out, "sha256sum", "shasum")
 		}
 
-		assertPathNotExist(t, installDir)
-		assertPathNotExist(t, manDir)
-		assertDirEmpty(t, tmpDir)
+		if checkErr := checkPathNotExist(installDir); checkErr != nil {
+			t.Error(checkErr)
+		}
+		if checkErr := checkPathNotExist(manDir); checkErr != nil {
+			t.Error(checkErr)
+		}
+		if checkErr := checkDirEmpty(tmpDir); checkErr != nil {
+			t.Error(checkErr)
+		}
 	})
 }
 
@@ -530,15 +564,7 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 			setupDirs: func(t *testing.T, homeDir string) (string, string) {
 				t.Helper()
 				installDir := filepath.Join(homeDir, "locked-bin")
-				if err := os.MkdirAll(installDir, 0o750); err != nil {
-					t.Fatalf("os.MkdirAll(%q): %v", installDir, err)
-				}
-				if err := os.Chmod(installDir, 0o555); err != nil {
-					t.Fatalf("os.Chmod(%q): %v", installDir, err)
-				}
-				t.Cleanup(func() {
-					_ = os.Chmod(installDir, 0o750)
-				})
+				makeReadOnlyDir(t, installDir)
 				manDir := filepath.Join(homeDir, "writable-man")
 				return installDir, manDir
 			},
@@ -549,15 +575,7 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 			setupDirs: func(t *testing.T, homeDir string) (string, string) {
 				t.Helper()
 				lockedParent := filepath.Join(homeDir, "locked-parent")
-				if err := os.MkdirAll(lockedParent, 0o750); err != nil {
-					t.Fatalf("os.MkdirAll(%q): %v", lockedParent, err)
-				}
-				if err := os.Chmod(lockedParent, 0o555); err != nil {
-					t.Fatalf("os.Chmod(%q): %v", lockedParent, err)
-				}
-				t.Cleanup(func() {
-					_ = os.Chmod(lockedParent, 0o750)
-				})
+				makeReadOnlyDir(t, lockedParent)
 				return filepath.Join(lockedParent, "nested", "bin"), filepath.Join(homeDir, "writable-man")
 			},
 		},
@@ -567,15 +585,7 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 			setupDirs: func(t *testing.T, homeDir string) (string, string) {
 				t.Helper()
 				lockedParent := filepath.Join(homeDir, "locked-man-parent")
-				if err := os.MkdirAll(lockedParent, 0o750); err != nil {
-					t.Fatalf("os.MkdirAll(%q): %v", lockedParent, err)
-				}
-				if err := os.Chmod(lockedParent, 0o555); err != nil {
-					t.Fatalf("os.Chmod(%q): %v", lockedParent, err)
-				}
-				t.Cleanup(func() {
-					_ = os.Chmod(lockedParent, 0o750)
-				})
+				makeReadOnlyDir(t, lockedParent)
 				return filepath.Join(homeDir, "writable-bin"), filepath.Join(lockedParent, "share", "man", "man1")
 			},
 		},
@@ -589,10 +599,14 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 				switch r.URL.Path {
 				case "/v0.2.0/" + archiveName:
 					w.WriteHeader(http.StatusOK)
-					_, _ = w.Write(archiveData)
+					if _, writeErr := w.Write(archiveData); writeErr != nil {
+						t.Errorf("w.Write(%q) error = %v, want nil", r.URL.Path, writeErr)
+					}
 				case "/v0.2.0/checksums.txt":
 					w.WriteHeader(http.StatusOK)
-					_, _ = fmt.Fprintf(w, "%s  %s\n", checksum, archiveName)
+					if _, writeErr := fmt.Fprintf(w, "%s  %s\n", checksum, archiveName); writeErr != nil {
+						t.Errorf("fmt.Fprintf(%q) error = %v, want nil", r.URL.Path, writeErr)
+					}
 				default:
 					http.NotFound(w, r)
 				}
@@ -617,22 +631,28 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 				manPath:        manDir,
 			})
 			if err == nil {
-				t.Fatalf("runInstaller() succeeded on unwritable path, want non-zero error\noutput:\n%s", out)
+				t.Fatalf("runInstaller(%q) error = nil, want non-zero error\noutput:\n%s", tt.name, out)
 			}
 
-			assertPathNotExist(t, sudoSentinel)
+			if checkErr := checkPathNotExist(sudoSentinel); checkErr != nil {
+				t.Error(checkErr)
+			}
 			if got := requestCount.Load(); got != 0 {
-				t.Errorf("expected upfront writability check before downloads, got %d HTTP requests", got)
+				t.Errorf("release server request count for %q = %d, want 0", tt.name, got)
 			}
 			if !strings.Contains(out, tt.wantVar) {
-				t.Errorf("error output missing guidance variable %q\noutput:\n%s", tt.wantVar, out)
+				t.Errorf("runInstaller(%q) output:\n%s\nwant substring %q", tt.name, out, tt.wantVar)
 			}
 			if !strings.Contains(out, "not writable") || !strings.Contains(out, "releases") {
-				t.Errorf("error output missing clear writable-path/manual-install guidance\noutput:\n%s", out)
+				t.Errorf("runInstaller(%q) output:\n%s\nwant substrings %q and %q", tt.name, out, "not writable", "releases")
 			}
-			assertDirEmpty(t, tmpDir)
+			if checkErr := checkDirEmpty(tmpDir); checkErr != nil {
+				t.Error(checkErr)
+			}
 			if tt.wantVar == "MAN_PATH" {
-				assertPathNotExist(t, installDir)
+				if checkErr := checkPathNotExist(installDir); checkErr != nil {
+					t.Error(checkErr)
+				}
 			}
 		})
 	}
@@ -654,7 +674,7 @@ func TestInstallMissingFromPATH(t *testing.T) {
 	manDir := filepath.Join(homeDir, ".local", "share", "man", "man1")
 	prefixTrapDir := installDir + "2"
 	if err := os.MkdirAll(prefixTrapDir, 0o750); err != nil {
-		t.Fatalf("os.MkdirAll(%q): %v", prefixTrapDir, err)
+		t.Fatalf("os.MkdirAll(%q, 0o750) error = %v, want nil", prefixTrapDir, err)
 	}
 	restrictedBinDir, _ := makeRestrictedPath(t, restrictedPathOptions{
 		includeSha256sum: true,
@@ -670,17 +690,18 @@ func TestInstallMissingFromPATH(t *testing.T) {
 		manPath:        manDir,
 	})
 	if err != nil {
-		t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+		t.Fatalf("runInstaller(installPath=%q) error = %v, want nil\noutput:\n%s", installDir, err, out)
 	}
 
 	if !strings.Contains(out, "tinacloud version v0.2.0") {
-		t.Errorf("output missing direct binary verification\noutput:\n%s", out)
+		t.Errorf("runInstaller(installPath=%q) output:\n%s\nwant substring %q", installDir, out, "tinacloud version v0.2.0")
 	}
-	if !strings.Contains(out, "WARNING:") || !strings.Contains(out, fmt.Sprintf("export PATH=%q", installDir+":$PATH")) {
-		t.Errorf("output missing PATH guidance for %q\noutput:\n%s", installDir, out)
+	wantExport := fmt.Sprintf("export PATH=%q", installDir+":$PATH")
+	if !strings.Contains(out, "WARNING:") || !strings.Contains(out, wantExport) {
+		t.Errorf("runInstaller(installPath=%q) output:\n%s\nwant substrings %q and %q", installDir, out, "WARNING:", wantExport)
 	}
 	if strings.Contains(out, "shadows") {
-		t.Errorf("output unexpectedly contains shadowing warning\noutput:\n%s", out)
+		t.Errorf("runInstaller(installPath=%q) output:\n%s\ndid not want substring %q", installDir, out, "shadows")
 	}
 }
 
@@ -719,23 +740,95 @@ func TestInstallShadowingBinary(t *testing.T) {
 			manPath:        manDir,
 		})
 		if err != nil {
-			t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+			t.Fatalf("runInstaller(shadow=%q) error = %v, want nil\noutput:\n%s", oldBin, err, out)
 		}
 
 		if !strings.Contains(out, "tinacloud version v0.2.0") {
-			t.Errorf("output did not verify newly installed v0.2.0 binary\noutput:\n%s", out)
+			t.Errorf("runInstaller(shadow=%q) output:\n%s\nwant substring %q", oldBin, out, "tinacloud version v0.2.0")
 		}
 		if strings.Contains(out, "tinacloud version v0.1.0") {
-			t.Errorf("installer verified stale shadowing v0.1.0 binary instead of new install\noutput:\n%s", out)
+			t.Errorf("runInstaller(shadow=%q) output:\n%s\ndid not want substring %q", oldBin, out, "tinacloud version v0.1.0")
 		}
 		if !strings.Contains(out, "WARNING:") || !strings.Contains(out, "shadows") {
-			t.Errorf("output missing shadowing binary warning\noutput:\n%s", out)
+			t.Errorf("runInstaller(shadow=%q) output:\n%s\nwant substrings %q and %q", oldBin, out, "WARNING:", "shadows")
 		}
-		if !strings.Contains(out, "rm "+oldBin) {
-			t.Errorf("output missing exact removal command %q\noutput:\n%s", "rm "+oldBin, out)
+		wantRm := "rm " + oldBin
+		if !strings.Contains(out, wantRm) {
+			t.Errorf("runInstaller(shadow=%q) output:\n%s\nwant substring %q", oldBin, out, wantRm)
 		}
 		if strings.Contains(out, "is not in your PATH") {
-			t.Errorf("output unexpectedly warned about missing PATH\noutput:\n%s", out)
+			t.Errorf("runInstaller(shadow=%q) output:\n%s\ndid not want substring %q", oldBin, out, "is not in your PATH")
+		}
+	})
+
+	t.Run("advises brew uninstall when shadowing symlink targets Homebrew Cellar", func(t *testing.T) {
+		srv := newReleaseServer(t, map[string][]byte{
+			"/v0.2.0/" + archiveName: archiveData,
+			"/v0.2.0/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
+		})
+
+		homeDir := t.TempDir()
+		tmpDir := t.TempDir()
+		installDir := filepath.Join(homeDir, ".local", "bin")
+		manDir := filepath.Join(homeDir, ".local", "share", "man", "man1")
+
+		homebrewRoot := t.TempDir()
+		brewBinDir := filepath.Join(homebrewRoot, "bin")
+		cellarBinDir := filepath.Join(homebrewRoot, "Cellar", "tinacloud", "0.2.0", "bin")
+		if err := os.MkdirAll(brewBinDir, 0o750); err != nil {
+			t.Fatalf("os.MkdirAll(%q, 0o750) error = %v, want nil", brewBinDir, err)
+		}
+		if err := os.MkdirAll(cellarBinDir, 0o750); err != nil {
+			t.Fatalf("os.MkdirAll(%q, 0o750) error = %v, want nil", cellarBinDir, err)
+		}
+
+		cellarBin := filepath.Join(cellarBinDir, "tinacloud")
+		writeExecutableScript(t, cellarBin, "#!/bin/sh\nprintf 'tinacloud version v0.1.0\\n'\n")
+
+		brewSymlink := filepath.Join(brewBinDir, "tinacloud")
+		symlinkTarget := filepath.Join("..", "Cellar", "tinacloud", "0.2.0", "bin", "tinacloud")
+		if err := os.Symlink(symlinkTarget, brewSymlink); err != nil {
+			t.Fatalf("os.Symlink(%q, %q) error = %v, want nil", symlinkTarget, brewSymlink, err)
+		}
+
+		restrictedBinDir, _ := makeRestrictedPath(t, restrictedPathOptions{
+			includeSha256sum: true,
+			includeShasum:    true,
+		})
+
+		out, err := runInstaller(t, installerEnv{
+			homeDir:        homeDir,
+			tmpDir:         tmpDir,
+			releaseBaseURL: srv.URL,
+			pathEnv:        brewBinDir + string(os.PathListSeparator) + installDir + string(os.PathListSeparator) + restrictedBinDir,
+			installPath:    installDir,
+			manPath:        manDir,
+		})
+		if err != nil {
+			t.Fatalf("runInstaller(homebrewShadow=%q) error = %v, want nil\noutput:\n%s", brewSymlink, err, out)
+		}
+
+		if !strings.Contains(out, "tinacloud version v0.2.0") {
+			t.Errorf("runInstaller(homebrewShadow=%q) output:\n%s\nwant substring %q", brewSymlink, out, "tinacloud version v0.2.0")
+		}
+		if !strings.Contains(out, "WARNING:") || !strings.Contains(out, "shadows") {
+			t.Errorf("runInstaller(homebrewShadow=%q) output:\n%s\nwant substrings %q and %q", brewSymlink, out, "WARNING:", "shadows")
+		}
+		if !strings.Contains(out, "brew uninstall tinacloud") {
+			t.Errorf("runInstaller(homebrewShadow=%q) output:\n%s\nwant substring %q", brewSymlink, out, "brew uninstall tinacloud")
+		}
+		for _, unwanted := range []string{
+			"rm " + brewSymlink,
+			"rm " + shellSingleQuote(brewSymlink),
+			"rm -f " + brewSymlink,
+			"rm -f " + shellSingleQuote(brewSymlink),
+		} {
+			if strings.Contains(out, unwanted) {
+				t.Errorf("runInstaller(homebrewShadow=%q) output:\n%s\ndid not want substring %q", brewSymlink, out, unwanted)
+			}
+		}
+		if checkErr := checkDirEmpty(tmpDir); checkErr != nil {
+			t.Error(checkErr)
 		}
 	})
 
@@ -748,11 +841,11 @@ func TestInstallShadowingBinary(t *testing.T) {
 		baseDir := t.TempDir()
 		realBinDir := filepath.Join(baseDir, "real-bin")
 		if err := os.MkdirAll(realBinDir, 0o750); err != nil {
-			t.Fatalf("os.MkdirAll(%q): %v", realBinDir, err)
+			t.Fatalf("os.MkdirAll(%q, 0o750) error = %v, want nil", realBinDir, err)
 		}
 		linkBinDir := filepath.Join(baseDir, "link-bin")
 		if err := os.Symlink(realBinDir, linkBinDir); err != nil {
-			t.Fatalf("os.Symlink(%q, %q): %v", realBinDir, linkBinDir, err)
+			t.Fatalf("os.Symlink(%q, %q) error = %v, want nil", realBinDir, linkBinDir, err)
 		}
 
 		homeDir := t.TempDir()
@@ -772,11 +865,13 @@ func TestInstallShadowingBinary(t *testing.T) {
 			manPath:        manDir,
 		})
 		if err != nil {
-			t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+			t.Fatalf("runInstaller(symlinkInstall=%q) error = %v, want nil\noutput:\n%s", linkBinDir, err, out)
 		}
 
-		if strings.Contains(out, "WARNING:") || strings.Contains(out, "shadows") || strings.Contains(out, "export PATH=") {
-			t.Errorf("symlink-equivalent PATH and INSTALL_PATH triggered unexpected warning\noutput:\n%s", out)
+		for _, unwanted := range []string{"WARNING:", "shadows", "export PATH="} {
+			if strings.Contains(out, unwanted) {
+				t.Errorf("runInstaller(symlinkInstall=%q) output:\n%s\ndid not want substring %q", linkBinDir, out, unwanted)
+			}
 		}
 	})
 }
@@ -799,7 +894,7 @@ func TestInstallCustomPathsAndUninstallCommand(t *testing.T) {
 		installDir := filepath.Join(homeDir, "custom", "bin")
 		manDir := filepath.Join(homeDir, "custom", "man1")
 		if err := os.MkdirAll(installDir, 0o750); err != nil {
-			t.Fatalf("os.MkdirAll(%q): %v", installDir, err)
+			t.Fatalf("os.MkdirAll(%q, 0o750) error = %v, want nil", installDir, err)
 		}
 		installedBin := filepath.Join(installDir, "tinacloud")
 		writeExecutableScript(t, installedBin, "#!/bin/sh\nprintf 'tinacloud version v0.1.0\\n'\n")
@@ -821,31 +916,36 @@ func TestInstallCustomPathsAndUninstallCommand(t *testing.T) {
 		})
 		elapsed := time.Since(start)
 		if err != nil {
-			t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+			t.Fatalf("runInstaller(version=%q) error = %v, want nil\noutput:\n%s", "v1.2.3", err, out)
 		}
 		if elapsed >= 2*time.Second {
-			t.Errorf("reinstall took %v, want < 2s (no artificial sleep)", elapsed)
+			t.Errorf("runInstaller(reinstall) elapsed = %v, want < 2s", elapsed)
 		}
 		if !strings.Contains(out, "tinacloud version v1.2.3") {
-			t.Errorf("output missing upgraded version v1.2.3\noutput:\n%s", out)
+			t.Errorf("runInstaller(version=%q) output:\n%s\nwant substring %q", "v1.2.3", out, "tinacloud version v1.2.3")
 		}
-		if strings.Contains(out, "Downloading again") || strings.Contains(out, "shadows") {
-			t.Errorf("reinstall output contained unexpected banner or shadow warning\noutput:\n%s", out)
+		for _, unwanted := range []string{"Downloading again", "shadows"} {
+			if strings.Contains(out, unwanted) {
+				t.Errorf("runInstaller(reinstall) output:\n%s\ndid not want substring %q", out, unwanted)
+			}
 		}
 
 		wantUninstall := fmt.Sprintf("rm -f %s %s/tinacloud*.1", installedBin, manDir)
 		if !strings.Contains(out, wantUninstall) {
-			t.Errorf("output missing tailored uninstall command %q\noutput:\n%s", wantUninstall, out)
+			t.Errorf("runInstaller(version=%q) output:\n%s\nwant substring %q", "v1.2.3", out, wantUninstall)
 		}
 
-		matches, globErr := filepath.Glob(filepath.Join(manDir, "tinacloud*.1"))
+		manGlob := filepath.Join(manDir, "tinacloud*.1")
+		matches, globErr := filepath.Glob(manGlob)
 		if globErr != nil {
-			t.Fatalf("filepath.Glob(): %v", globErr)
+			t.Fatalf("filepath.Glob(%q) error = %v, want nil", manGlob, globErr)
 		}
 		if len(matches) != len(manPages) {
-			t.Errorf("glob matched %d man pages (%v), want %d", len(matches), matches, len(manPages))
+			t.Errorf("filepath.Glob(%q) count = %d (%v), want %d", manGlob, len(matches), matches, len(manPages))
 		}
-		assertDirEmpty(t, tmpDir)
+		if checkErr := checkDirEmpty(tmpDir); checkErr != nil {
+			t.Error(checkErr)
+		}
 	})
 
 	t.Run("quotes paths with spaces in uninstall and shadowing commands", func(t *testing.T) {
@@ -856,7 +956,7 @@ func TestInstallCustomPathsAndUninstallCommand(t *testing.T) {
 		manDir := filepath.Join(baseDir, "my man", "man1")
 		oldBinDir := filepath.Join(baseDir, "old bin")
 		if err := os.MkdirAll(oldBinDir, 0o750); err != nil {
-			t.Fatalf("os.MkdirAll(%q): %v", oldBinDir, err)
+			t.Fatalf("os.MkdirAll(%q, 0o750) error = %v, want nil", oldBinDir, err)
 		}
 		oldBin := filepath.Join(oldBinDir, "tinacloud")
 		writeExecutableScript(t, oldBin, "#!/bin/sh\nprintf 'tinacloud version v0.1.0\\n'\n")
@@ -876,19 +976,21 @@ func TestInstallCustomPathsAndUninstallCommand(t *testing.T) {
 			version:        "v1.2.3",
 		})
 		if err != nil {
-			t.Fatalf("runInstaller() error = %v\noutput:\n%s", err, out)
+			t.Fatalf("runInstaller(spacedPaths=%q) error = %v, want nil\noutput:\n%s", installDir, err, out)
 		}
 
 		installedBin := filepath.Join(installDir, "tinacloud")
 		wantShadowRm := "rm " + shellSingleQuote(oldBin)
 		if !strings.Contains(out, wantShadowRm) {
-			t.Errorf("output missing quoted shadow removal command %q\noutput:\n%s", wantShadowRm, out)
+			t.Errorf("runInstaller(spacedPaths=%q) output:\n%s\nwant substring %q", installDir, out, wantShadowRm)
 		}
 
 		wantUninstall := fmt.Sprintf("rm -f %s %s/tinacloud*.1", shellSingleQuote(installedBin), shellSingleQuote(manDir))
 		if !strings.Contains(out, wantUninstall) {
-			t.Errorf("output missing quoted uninstall command %q\noutput:\n%s", wantUninstall, out)
+			t.Errorf("runInstaller(spacedPaths=%q) output:\n%s\nwant substring %q", installDir, out, wantUninstall)
 		}
-		assertDirEmpty(t, tmpDir)
+		if checkErr := checkDirEmpty(tmpDir); checkErr != nil {
+			t.Error(checkErr)
+		}
 	})
 }

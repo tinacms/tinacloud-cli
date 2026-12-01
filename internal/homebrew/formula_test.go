@@ -240,6 +240,14 @@ func TestRenderFormulaMissingArchive(t *testing.T) {
 	}
 }
 
+type failingReader struct {
+	err error
+}
+
+func (r failingReader) Read([]byte) (int, error) {
+	return 0, r.err
+}
+
 func TestRenderFormulaInvalidChecksums(t *testing.T) {
 	otherThree := "" +
 		"2222222222222222222222222222222222222222222222222222222222222222  tinacloud-darwin-x86_64.tar.gz\n" +
@@ -249,11 +257,16 @@ func TestRenderFormulaInvalidChecksums(t *testing.T) {
 	tests := []struct {
 		name      string
 		nilReader bool
+		readErr   error
 		checksums string
 	}{
 		{
 			name:      "nil reader",
 			nilReader: true,
+		},
+		{
+			name:    "failing reader",
+			readErr: errors.New("read failed"),
 		},
 		{
 			name:      "short sha256 63 chars",
@@ -322,7 +335,12 @@ func TestRenderFormulaInvalidChecksums(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var r io.Reader
-			if !tt.nilReader {
+			switch {
+			case tt.nilReader:
+				r = nil
+			case tt.readErr != nil:
+				r = failingReader{err: tt.readErr}
+			default:
 				r = strings.NewReader(tt.checksums)
 			}
 			got, err := homebrew.RenderFormula("v0.2.0", r)
