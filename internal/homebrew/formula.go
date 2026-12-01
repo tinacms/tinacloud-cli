@@ -21,16 +21,31 @@ var ErrInvalidChecksums = errors.New("invalid checksums manifest")
 // ErrMissingArchive indicates one or more required platform tarballs are absent from checksums.txt.
 var ErrMissingArchive = errors.New("missing required archive checksum")
 
+const releaseDownloadBaseURL = "https://github.com/tinacms/tinacloud-cli/releases/download"
+
 var (
-	versionPattern   = regexp.MustCompile(`\Av[0-9]+\.[0-9]+\.[0-9]+\z`)
-	sha256Pattern    = regexp.MustCompile(`\A[0-9a-fA-F]{64}\z`)
-	requiredArchives = []string{
-		"tinacloud-darwin-aarch64.tar.gz",
-		"tinacloud-darwin-x86_64.tar.gz",
-		"tinacloud-linux-aarch64.tar.gz",
-		"tinacloud-linux-x86_64.tar.gz",
-	}
+	versionPattern = regexp.MustCompile(`\Av[0-9]+\.[0-9]+\.[0-9]+\z`)
+	sha256Pattern  = regexp.MustCompile(`\A[0-9a-fA-F]{64}\z`)
 )
+
+type archiveSlot int
+
+const (
+	slotDarwinARM64 archiveSlot = iota
+	slotDarwinAMD64
+	slotLinuxARM64
+	slotLinuxAMD64
+	archiveSlotCount
+)
+
+func archiveFilenames() [archiveSlotCount]string {
+	return [archiveSlotCount]string{
+		slotDarwinARM64: "tinacloud-darwin-aarch64.tar.gz",
+		slotDarwinAMD64: "tinacloud-darwin-x86_64.tar.gz",
+		slotLinuxARM64:  "tinacloud-linux-aarch64.tar.gz",
+		slotLinuxAMD64:  "tinacloud-linux-x86_64.tar.gz",
+	}
+}
 
 const formulaTemplate = `class Tinacloud < Formula
   desc "CLI tool to manage TinaCloud organizations and projects"
@@ -40,25 +55,25 @@ const formulaTemplate = `class Tinacloud < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/{{.Tag}}/tinacloud-darwin-aarch64.tar.gz"
-      sha256 "{{.DarwinARM64}}"
+      url "{{.DarwinARM64.URL}}"
+      sha256 "{{.DarwinARM64.SHA256}}"
     end
 
     on_intel do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/{{.Tag}}/tinacloud-darwin-x86_64.tar.gz"
-      sha256 "{{.DarwinAMD64}}"
+      url "{{.DarwinAMD64.URL}}"
+      sha256 "{{.DarwinAMD64.SHA256}}"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/{{.Tag}}/tinacloud-linux-aarch64.tar.gz"
-      sha256 "{{.LinuxARM64}}"
+      url "{{.LinuxARM64.URL}}"
+      sha256 "{{.LinuxARM64.SHA256}}"
     end
 
     on_intel do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/{{.Tag}}/tinacloud-linux-x86_64.tar.gz"
-      sha256 "{{.LinuxAMD64}}"
+      url "{{.LinuxAMD64.URL}}"
+      sha256 "{{.LinuxAMD64.SHA256}}"
     end
   end
 
@@ -76,13 +91,17 @@ end
 
 var parsedFormulaTemplate = template.Must(template.New("formula").Parse(formulaTemplate))
 
+type formulaArchive struct {
+	URL    string
+	SHA256 string
+}
+
 type formulaData struct {
 	Version     string
-	Tag         string
-	DarwinARM64 string
-	DarwinAMD64 string
-	LinuxARM64  string
-	LinuxAMD64  string
+	DarwinARM64 formulaArchive
+	DarwinAMD64 formulaArchive
+	LinuxARM64  formulaArchive
+	LinuxAMD64  formulaArchive
 }
 
 // RenderFormula parses checksums from a release manifest and returns a Homebrew Ruby formula.
@@ -97,10 +116,19 @@ func RenderFormula(version string, checksums io.Reader) (string, error) {
 		return "", err
 	}
 
-	var missing []string
-	for _, archive := range requiredArchives {
-		if _, ok := parsed[archive]; !ok {
-			missing = append(missing, archive)
+	var (
+		missing  []string
+		archives [archiveSlotCount]formulaArchive
+	)
+	for slot, filename := range archiveFilenames() {
+		digest, ok := parsed[filename]
+		if !ok {
+			missing = append(missing, filename)
+			continue
+		}
+		archives[slot] = formulaArchive{
+			URL:    fmt.Sprintf("%s/%s/%s", releaseDownloadBaseURL, version, filename),
+			SHA256: digest,
 		}
 	}
 	if len(missing) > 0 {
@@ -109,16 +137,15 @@ func RenderFormula(version string, checksums io.Reader) (string, error) {
 
 	data := formulaData{
 		Version:     strings.TrimPrefix(version, "v"),
-		Tag:         version,
-		DarwinARM64: parsed["tinacloud-darwin-aarch64.tar.gz"],
-		DarwinAMD64: parsed["tinacloud-darwin-x86_64.tar.gz"],
-		LinuxARM64:  parsed["tinacloud-linux-aarch64.tar.gz"],
-		LinuxAMD64:  parsed["tinacloud-linux-x86_64.tar.gz"],
+		DarwinARM64: archives[slotDarwinARM64],
+		DarwinAMD64: archives[slotDarwinAMD64],
+		LinuxARM64:  archives[slotLinuxARM64],
+		LinuxAMD64:  archives[slotLinuxAMD64],
 	}
 
 	var buf bytes.Buffer
-	if err := parsedFormulaTemplate.Execute(&buf, data); err != nil {
-		return "", fmt.Errorf("rendering formula: %w", err)
+	if err = parsedFormulaTemplate.Execute(&buf, data); err != nil {
+		return "", fmt.Errorf("rendering formula: %v", err)
 	}
 	return buf.String(), nil
 }
@@ -130,7 +157,7 @@ func parseChecksums(r io.Reader) (map[string]string, error) {
 
 	parsed := make(map[string]string)
 	scanner := bufio.NewScanner(r)
-	lineNum := 0
+	var lineNum int
 	for scanner.Scan() {
 		lineNum++
 		line := scanner.Text()
@@ -156,7 +183,7 @@ func parseChecksums(r io.Reader) (map[string]string, error) {
 		parsed[name] = strings.ToLower(digest)
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("reading checksums: %w", err)
+		return nil, fmt.Errorf("%w: reading checksums: %v", ErrInvalidChecksums, err)
 	}
 
 	return parsed, nil

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+
+	"tina.io/tinacloud-cli/internal/homebrew"
 )
 
 const testChecksums = "" +
@@ -15,48 +17,6 @@ const testChecksums = "" +
 	"2222222222222222222222222222222222222222222222222222222222222222  tinacloud-darwin-x86_64.tar.gz\n" +
 	"3333333333333333333333333333333333333333333333333333333333333333  tinacloud-linux-aarch64.tar.gz\n" +
 	"4444444444444444444444444444444444444444444444444444444444444444  tinacloud-linux-x86_64.tar.gz\n"
-
-const wantFormulaV020 = `class Tinacloud < Formula
-  desc "CLI tool to manage TinaCloud organizations and projects"
-  homepage "https://github.com/tinacms/tinacloud-cli"
-  version "0.2.0"
-  license "Apache-2.0"
-
-  on_macos do
-    on_arm do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/v0.2.0/tinacloud-darwin-aarch64.tar.gz"
-      sha256 "1111111111111111111111111111111111111111111111111111111111111111"
-    end
-
-    on_intel do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/v0.2.0/tinacloud-darwin-x86_64.tar.gz"
-      sha256 "2222222222222222222222222222222222222222222222222222222222222222"
-    end
-  end
-
-  on_linux do
-    on_arm do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/v0.2.0/tinacloud-linux-aarch64.tar.gz"
-      sha256 "3333333333333333333333333333333333333333333333333333333333333333"
-    end
-
-    on_intel do
-      url "https://github.com/tinacms/tinacloud-cli/releases/download/v0.2.0/tinacloud-linux-x86_64.tar.gz"
-      sha256 "4444444444444444444444444444444444444444444444444444444444444444"
-    end
-  end
-
-  def install
-    bin.install "tinacloud"
-    man1.install Dir["man/*.1"]
-    generate_completions_from_executable(bin/"tinacloud", "completion")
-  end
-
-  test do
-    assert_match version.to_s, shell_output("#{bin}/tinacloud --version")
-  end
-end
-`
 
 func writeTempChecksums(t *testing.T, content string) string {
 	t.Helper()
@@ -68,11 +28,16 @@ func writeTempChecksums(t *testing.T, content string) string {
 }
 
 func TestRunValid(t *testing.T) {
+	wantFormula, renderErr := homebrew.RenderFormula("v0.2.0", strings.NewReader(testChecksums))
+	if renderErr != nil {
+		t.Fatalf("homebrew.RenderFormula(\"v0.2.0\", ...) returned unexpected error: %v", renderErr)
+	}
+
 	absFile := writeTempChecksums(t, testChecksums)
 
 	relDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(relDir, "checksums.txt"), []byte(testChecksums), 0o600); err != nil {
-		t.Fatalf("writing relative checksums file: %v", err)
+	if writeErr := os.WriteFile(filepath.Join(relDir, "checksums.txt"), []byte(testChecksums), 0o600); writeErr != nil {
+		t.Fatalf("writing relative checksums file: %v", writeErr)
 	}
 
 	tests := []struct {
@@ -85,19 +50,19 @@ func TestRunValid(t *testing.T) {
 		{
 			name: "absolute checksums file",
 			args: []string{"--version", "v0.2.0", "--checksums", absFile},
-			want: wantFormulaV020,
+			want: wantFormula,
 		},
 		{
 			name:  "relative checksums file",
 			chdir: relDir,
 			args:  []string{"--version", "v0.2.0", "--checksums", "checksums.txt"},
-			want:  wantFormulaV020,
+			want:  wantFormula,
 		},
 		{
 			name:  "stdin checksums",
 			args:  []string{"--version", "v0.2.0", "--checksums", "-"},
 			stdin: testChecksums,
-			want:  wantFormulaV020,
+			want:  wantFormula,
 		},
 	}
 

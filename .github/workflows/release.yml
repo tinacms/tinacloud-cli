@@ -143,11 +143,10 @@ jobs:
 
       - name: Generate checksums
         run: |
+          set -euo pipefail
           (
             cd build || exit 1
-            LC_ALL=C
-            export LC_ALL
-            sha256sum -- *.tar.gz *.zip | sort -k2,2 > checksums.txt
+            LC_ALL=C sha256sum -- *.tar.gz *.zip | LC_ALL=C sort -k2,2 > checksums.txt
           )
           cat build/checksums.txt
 
