@@ -141,17 +141,113 @@ jobs:
           path: build
           merge-multiple: true
 
+      - name: Generate checksums
+        run: |
+          (
+            cd build || exit 1
+            LC_ALL=C
+            export LC_ALL
+            sha256sum -- *.tar.gz *.zip | sort -k2,2 > checksums.txt
+          )
+          cat build/checksums.txt
+
       - name: Create release
         run: |
-          gh release create "$NEW_TAG" build/*.tar.gz build/*.zip \
+          gh release create "$NEW_TAG" build/*.tar.gz build/*.zip build/checksums.txt \
             --target "${{ steps.bump.outputs.sha }}" \
             --title "Release $NEW_TAG" \
             --generate-notes \
             --latest=true
 
-          echo "### New release" >> "$GITHUB_STEP_SUMMARY"
-          echo "Version: $NEW_TAG" >> "$GITHUB_STEP_SUMMARY"
-          echo "Release URL: <https://github.com/${{ github.repository }}/releases/tag/$NEW_TAG>" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### New release"
+            echo "Version: $NEW_TAG"
+            echo "Release URL: <https://github.com/${{ github.repository }}/releases/tag/$NEW_TAG>"
+          } >> "$GITHUB_STEP_SUMMARY"
         env:
           GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
+          NEW_TAG: ${{ needs.version.outputs.next_release }}
+
+  publish-homebrew:
+    if: github.ref_name == 'main'
+    needs: [version, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version-file: go.mod
+
+      - name: Download release checksums
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-checksums"
+          gh release download "$NEW_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern checksums.txt \
+            --dir "$RUNNER_TEMP/release-checksums" \
+            --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_TAG: ${{ needs.version.outputs.next_release }}
+
+      - name: Render and validate Homebrew formula
+        run: |
+          go run ./cmd/render-homebrew-formula \
+            --version "$NEW_TAG" \
+            --checksums "$RUNNER_TEMP/release-checksums/checksums.txt" \
+            > "$RUNNER_TEMP/tinacloud.rb"
+          ruby -c "$RUNNER_TEMP/tinacloud.rb"
+        env:
+          NEW_TAG: ${{ needs.version.outputs.next_release }}
+
+      - name: Generate Homebrew tap token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        id: generate-tap-token
+        with:
+          # uses https://github.com/organizations/tinacms/settings/apps/release-bot-allow-prs-and-push
+          client-id: ${{ secrets.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_APP_SECRET }}
+          owner: tinacms
+          repositories: homebrew-tap
+
+      - name: Checkout Homebrew tap
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          repository: tinacms/homebrew-tap
+          ref: main
+          path: homebrew-tap
+          token: ${{ steps.generate-tap-token.outputs.token }}
+
+      - name: Update and push Homebrew formula
+        run: |
+          mkdir -p homebrew-tap/Formula
+          cp "$RUNNER_TEMP/tinacloud.rb" homebrew-tap/Formula/tinacloud.rb
+
+          if [[ -z "$(git -C homebrew-tap status --porcelain -- Formula/tinacloud.rb)" ]]; then
+            echo "Formula/tinacloud.rb is already up to date for $NEW_TAG; skipping commit and push."
+            {
+              echo "### Homebrew tap"
+              echo "Formula Formula/tinacloud.rb was already up to date for $NEW_TAG (no changes pushed)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git -C homebrew-tap config user.email "bot@tina.io"
+          git -C homebrew-tap config user.name "Tina Release Bot"
+          git -C homebrew-tap add Formula/tinacloud.rb
+          git -C homebrew-tap commit -m "chore(tinacloud): update formula to $NEW_TAG"
+          git -C homebrew-tap push origin HEAD:main
+
+          {
+            echo "### Homebrew tap"
+            echo "Updated tinacms/homebrew-tap (Formula/tinacloud.rb) to $NEW_TAG."
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
           NEW_TAG: ${{ needs.version.outputs.next_release }}
