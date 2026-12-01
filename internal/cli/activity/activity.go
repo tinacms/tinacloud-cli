@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -31,7 +30,7 @@ type ProjectTotal struct {
 
 func Command(cfg config.Config) *command.Command {
 	flagSet := flag.NewFlagSet("configure", flag.ContinueOnError)
-	var periodFlag = flagSet.String("period", "last-month", "UTC calendar period: today, yesterday, last-7-days, last-30-days, this-week, last-week, this-month, last-month, this-year, or last-year")
+	var periodFlag = flagSet.String("period", "last-month", utils.PeriodHelp)
 	var fromFlag = flagSet.String("from", "", "Start date (YYYY-MM-DD, UTC); must be used with --to")
 	var toFlag = flagSet.String("to", "", "End date (YYYY-MM-DD, UTC); must be used with --from")
 	var jsonFlag = flagSet.Bool("json", false, "Print the result as JSON")
@@ -132,9 +131,6 @@ func resolveDateRange(period, from, to string, periodSet, fromSet, toSet bool, n
 		return "", "", errors.New("--from and --to must be used together")
 	}
 	if !fromSet {
-		if !slices.Contains(activityPeriods, period) {
-			return "", "", fmt.Errorf("failed to parse time period: unsupported period: %s", period)
-		}
 		from, to, err := utils.PeriodRange(period, now)
 		if err != nil {
 			return "", "", fmt.Errorf("failed to parse time period: %w", err)
@@ -165,12 +161,4 @@ func runActivity(cfg config.Config, from, to string) (activityJSONOutput, string
 	return activityJSONOutput{
 		Activity: activity,
 	}, tokens.AccessToken, nil
-}
-
-var activityPeriods = []string{
-	"today", "yesterday",
-	"last-7-days", "last-30-days",
-	"this-week", "last-week",
-	"this-month", "last-month",
-	"this-year", "last-year",
 }

@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const PeriodHelp = "UTC period: today, yesterday, last-7-days, last-30-days, this-week, last-week, this-month, last-month, 3-months, 12-months, this-year, or last-year (3-months and 12-months include the current month)"
+
 func PeriodRange(period string, now time.Time) (string, string, error) {
 	now = now.UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)

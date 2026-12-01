@@ -304,6 +304,8 @@ func TestResolveDateRangePeriods(t *testing.T) {
 		{period: "last-week", from: "2024-03-04", to: "2024-03-10"},
 		{period: "this-month", from: "2024-03-01", to: "2024-03-13"},
 		{period: "last-month", from: "2024-02-01", to: "2024-02-29"},
+		{period: "3-months", from: "2024-01-01", to: "2024-03-13"},
+		{period: "12-months", from: "2023-04-01", to: "2024-03-13"},
 		{period: "this-year", from: "2024-01-01", to: "2024-03-13"},
 		{period: "last-year", from: "2023-01-01", to: "2023-12-31"},
 	} {

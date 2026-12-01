@@ -24,7 +24,9 @@ are not supplied explicitly.
     through today in UTC. Use `--project-id` to select a project, `--all` to
     include users with zero activity, and `--json` for JSON output. Use
     `--from` and `--to` together for a date range, or `--period` with
-    `this-month`, `last-month`, `3-months`, or `12-months`. `--tina-dir`
+    `today`, `yesterday`, `last-7-days`, `last-30-days`, `this-week`, `last-week`,
+    `this-month`, `last-month`, `3-months`, `12-months`, `this-year`, or `last-year`.
+    The three- and twelve-month periods include the current month through today. `--tina-dir`
     selects the tina folder used to find the configured project.
 
   * `status`:
