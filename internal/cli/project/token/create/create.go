@@ -59,11 +59,14 @@ func accessForType(tokenType string) ([]string, error) {
 	return nil, fmt.Errorf("invalid --type %q: must be %q or %q", tokenType, typeReadOnly, typeSearch)
 }
 
+func sameSet(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
 // findToken returns an existing token with the same name and access set.
 func findToken(tokens []domain.Token, name string, access []string) (domain.Token, bool) {
-	want := slices.Sorted(slices.Values(access))
 	for _, t := range tokens {
-		if t.Name == name && slices.Equal(slices.Sorted(slices.Values(t.Access)), want) {
+		if t.Name == name && sameSet(t.Access, access) {
 			return t, true
 		}
 	}
@@ -108,7 +111,14 @@ func runCreate(cfg config.Config, projectID, name, tokenType string, branches []
 	}
 
 	if existing, ok := findToken(project.Tokens, name, access); ok {
-		fmt.Fprintf(os.Stderr, "Using existing token %q (%s)\n", name, tokenType)
+		// Reusing a token with other branches would silently widen or narrow its access.
+		if !sameSet(existing.Branches, branches) {
+			return "", fmt.Errorf("token %q (%s) already exists for branches %s, not %s: use another --name", name, tokenType, existing.Branches, branches)
+		}
+		if existing.Data == "" {
+			return "", errors.New("TinaCloud returned no token value")
+		}
+		fmt.Fprintf(os.Stderr, "Using existing token %q (%s, branches: %s)\n", name, tokenType, branches)
 		return existing.Data, nil
 	}
 

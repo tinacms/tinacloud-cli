@@ -36,3 +36,12 @@ func TestFindToken(t *testing.T) {
 		t.Error("findToken with different access matched, want no match")
 	}
 }
+
+func TestSameSet(t *testing.T) {
+	if !sameSet([]string{"main", "dev"}, []string{"dev", "main"}) {
+		t.Error("sameSet ignores order, want true")
+	}
+	if sameSet([]string{"*"}, []string{"main"}) {
+		t.Error("sameSet(*, main) = true, want false")
+	}
+}

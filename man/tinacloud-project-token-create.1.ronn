@@ -5,8 +5,9 @@ tinacloud-project-token-create(1) -- Create a content token and print its value
 
 Create a content token for the given project and print only its value to
 standard output, so it can be piped. Messages go to standard error. If the
-project already has a token with the same name and type, its value is printed
-and no new token is created.
+project already has a token with the same name, type and branches, its value is
+printed and no new token is created. If one has the same name and type but other
+branches, the command fails rather than reuse it.
 
 ## SYNOPSIS
 
