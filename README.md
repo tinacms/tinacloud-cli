@@ -4,7 +4,7 @@ A CLI tool to interact with TinaCloud related services.
 
 ## Installation
 
-### Homebrew (macOS & Linux — Recommended)
+### Homebrew (macOS & Linux)
 
 Install the prebuilt binary, manual pages, and shell completions (`bash`, `zsh`,
 and `fish`) via Homebrew:
@@ -21,19 +21,15 @@ brew upgrade tinacloud
 
 ### Install script (macOS & Linux)
 
-Run the install script to install `tinacloud` into `~/.local/bin` and its manual
-pages into `~/.local/share/man/man1`:
+The install script puts `tinacloud` in `~/.local/bin` and its manual pages in
+`~/.local/share/man/man1`. It does not need `sudo`.
 
 ```sh
 curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | bash
 ```
 
-The installer runs without `sudo`, verifies the downloaded archive's SHA256
-checksum against `checksums.txt` before extracting, and prints a reminder if
-`~/.local/bin` is not in your `PATH`.
-
-To customize the install directory, man page directory, or release version, set
-the `INSTALL_PATH`, `MAN_PATH`, and `VERSION` environment variables:
+To change the install directory, man page directory, or release version, set
+`INSTALL_PATH`, `MAN_PATH`, or `VERSION`:
 
 ```sh
 curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | INSTALL_PATH=$HOME/bin VERSION=v0.2.0 bash
@@ -62,51 +58,6 @@ $ make build man
 $ mv build/tinacloud /usr/local/bin/
 $ mv build/man/* /usr/local/share/man/man1/
 ```
-
-### Uninstall
-
-#### Homebrew
-
-```sh
-brew uninstall tinacloud
-brew untap tinacms/tap
-```
-
-Running `brew untap tinacms/tap` removes the tap after uninstall so Homebrew's
-tap-trust check does not warn about an unused untrusted tap.
-
-#### Install script (default `~/.local/bin`)
-
-```sh
-rm -f ~/.local/bin/tinacloud ~/.local/share/man/man1/tinacloud*.1
-```
-
-If you set `INSTALL_PATH` or `MAN_PATH` when installing, remove
-`$INSTALL_PATH/tinacloud` and `$MAN_PATH/tinacloud*.1` instead.
-
-#### Legacy install (`/usr/local/bin`)
-
-```sh
-rm -f /usr/local/bin/tinacloud /usr/local/share/man/man1/tinacloud*.1
-```
-
-This also covers removing binaries and manual pages built from source into `/usr/local`.
-
-#### Clear cached authentication tokens
-
-Before uninstalling, sign out to revoke your refresh token and clear cached
-tokens:
-
-```sh
-tinacloud auth logout
-```
-
-If you have already uninstalled `tinacloud`, remove the OS-specific
-configuration directory manually:
-
-- **macOS**: `~/Library/Application Support/tinacloud`
-- **Linux**: `~/.config/tinacloud` (or `$XDG_CONFIG_HOME/tinacloud` if set)
-- **Windows**: `%AppData%\tinacloud`
 
 ## Getting started
 Before using `tinacloud`, you need to authenticate with TinaCloud:
@@ -168,6 +119,43 @@ Available Commands:
 Select the shell according to the terminal you use, then run `tinacloud
 completion <shell> --help`. Follow the printed instructions, then restart your
 terminal for the changes to take effect.
+
+## Uninstall
+
+### Homebrew
+
+```sh
+brew uninstall tinacloud
+brew untap tinacms/tap
+```
+
+Running `brew untap tinacms/tap` removes the tap after uninstall so Homebrew's
+tap-trust check does not warn about an unused untrusted tap.
+
+### Install script
+
+```sh
+rm -f ~/.local/bin/tinacloud ~/.local/share/man/man1/tinacloud*.1
+```
+
+If you set `INSTALL_PATH` or `MAN_PATH` when installing, remove
+`$INSTALL_PATH/tinacloud` and `$MAN_PATH/tinacloud*.1` instead.
+
+### Clear cached authentication tokens
+
+Before uninstalling, sign out to revoke your refresh token and clear cached
+tokens:
+
+```sh
+tinacloud auth logout
+```
+
+If you have already uninstalled `tinacloud`, remove the OS-specific
+configuration directory manually:
+
+- **macOS**: `~/Library/Application Support/tinacloud`
+- **Linux**: `~/.config/tinacloud` (or `$XDG_CONFIG_HOME/tinacloud` if set)
+- **Windows**: `%AppData%\tinacloud`
 
 ## Documentation
 - [Contribution guide - **please read before opening a PR**](./docs/contributing.md)
