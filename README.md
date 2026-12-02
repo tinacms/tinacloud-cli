@@ -6,14 +6,11 @@ A CLI tool to interact with TinaCloud related services.
 
 ### Homebrew (macOS & Linux)
 
-Install the prebuilt binary, manual pages, and shell completions (`bash`, `zsh`,
-and `fish`) via Homebrew:
-
 ```sh
 brew install tinacms/tap/tinacloud
 ```
 
-To upgrade to the latest release:
+Upgrade with:
 
 ```sh
 brew upgrade tinacloud
@@ -21,15 +18,13 @@ brew upgrade tinacloud
 
 ### Install script (macOS & Linux)
 
-The install script puts `tinacloud` in `~/.local/bin` and its manual pages in
-`~/.local/share/man/man1`. It does not need `sudo`.
-
 ```sh
 curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | bash
 ```
 
-To change the install directory, man page directory, or release version, set
-`INSTALL_PATH`, `MAN_PATH`, or `VERSION`:
+The script installs `tinacloud` to `~/.local/bin` and man pages to
+`~/.local/share/man/man1`. Set `INSTALL_PATH`, `MAN_PATH`, or `VERSION` to
+override the defaults:
 
 ```sh
 curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | INSTALL_PATH=$HOME/bin VERSION=v0.2.0 bash
@@ -100,11 +95,9 @@ otherwise, they use a random ID for that CLI invocation.
 
 ### Enable Autocomplete
 
-If you installed `tinacloud` with Homebrew, `bash`, `zsh`, and `fish`
-completions are installed automatically and no extra setup is needed.
+Homebrew installs `bash`, `zsh`, and `fish` completions with `tinacloud`.
 
-For non-Homebrew installs, enable autocomplete by installing one of the provided
-completion scripts into your shell profile:
+For other installs, add a completion script to your shell profile:
 
 ```
 $ tinacloud completion --help
@@ -129,19 +122,16 @@ brew uninstall tinacloud
 brew untap tinacms/tap
 ```
 
-Running `brew untap tinacms/tap` removes the tap after uninstall so Homebrew's
-tap-trust check does not warn about an unused untrusted tap.
-
 ### Install script
 
 ```sh
 rm -f ~/.local/bin/tinacloud ~/.local/share/man/man1/tinacloud*.1
 ```
 
-If you set `INSTALL_PATH` or `MAN_PATH` when installing, remove
-`$INSTALL_PATH/tinacloud` and `$MAN_PATH/tinacloud*.1` instead.
+If you set `INSTALL_PATH` or `MAN_PATH`, remove `$INSTALL_PATH/tinacloud` and
+`$MAN_PATH/tinacloud*.1`.
 
-### Clear cached authentication tokens
+### Clear cached tokens
 
 Before uninstalling, sign out to revoke your refresh token and clear cached
 tokens:
@@ -150,8 +140,7 @@ tokens:
 tinacloud auth logout
 ```
 
-If you have already uninstalled `tinacloud`, remove the OS-specific
-configuration directory manually:
+After uninstalling, delete the config directory:
 
 - **macOS**: `~/Library/Application Support/tinacloud`
 - **Linux**: `~/.config/tinacloud` (or `$XDG_CONFIG_HOME/tinacloud` if set)
