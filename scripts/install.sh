@@ -43,7 +43,7 @@ fi
 
 log "Selecting version..."
 
-DEFAULT_VERSION="v0.2.0"
+DEFAULT_VERSION="v0.3.0"
 version=${VERSION:-$DEFAULT_VERSION}
 
 log "Selected version: $version"
