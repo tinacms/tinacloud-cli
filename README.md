@@ -27,7 +27,7 @@ The script installs `tinacloud` to `~/.local/bin` and man pages to
 override the defaults:
 
 ```sh
-curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | INSTALL_PATH=$HOME/bin VERSION=v0.2.0 bash
+curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | INSTALL_PATH=$HOME/bin VERSION=v0.3.1 bash
 ```
 
 ### Manual Download (Any Platform)

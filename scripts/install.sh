@@ -318,7 +318,7 @@ main() {
     local checksums_file="${TMP_DIR}/checksums.txt"
     log "Downloading checksums for TinaCloud CLI ${VERSION}..."
     if ! curl -fsSL -o "$checksums_file" "$checksums_url"; then
-        die "Failed to download checksums from ${checksums_url}"
+        die "Failed to download checksums from ${checksums_url}. If this release has no checksums (as with v0.3.0 and earlier), download and install it manually from https://github.com/tinacms/tinacloud-cli/releases"
     fi
 
     local expected_sha256

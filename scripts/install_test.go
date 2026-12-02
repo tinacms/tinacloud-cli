@@ -431,6 +431,9 @@ func TestInstallChecksumFailClosed(t *testing.T) {
 			if err == nil {
 				t.Fatalf("runInstaller(%q) error = nil, want non-zero error\noutput:\n%s", tt.name, out)
 			}
+			if tt.checksumsBody == nil && (!strings.Contains(out, "v0.3.0 and earlier") || !strings.Contains(out, "download and install it manually")) {
+				t.Errorf("runInstaller(%q) output = %q, want guidance for releases without checksums", tt.name, out)
+			}
 
 			if checkErr := checkPathNotExist(installDir); checkErr != nil {
 				t.Error(checkErr)
