@@ -4,23 +4,33 @@ A CLI tool to interact with TinaCloud related services.
 
 ## Installation
 
-### Linux & MacOS
-The easiest way to install the TinaCloud CLI is via the provided install
-script. To use the install script, run the following command in your terminal.
-This will install the TinaCloud CLI to `/usr/local/bin`.
+### Homebrew (macOS & Linux)
 
-```
-curl -L https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | bash
+```sh
+brew install tinacms/tap/tinacloud
 ```
 
-If you would like to change the install path or version, set the `INSTALL_PATH`
-and `VERSION` environment variables as required.
+Upgrade with:
 
-```
-curl -L https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | INSTALL_PATH=$HOME/bin VERSION=v0.1.0 bash
+```sh
+brew upgrade tinacloud
 ```
 
-### Any Platform
+### Install script (macOS & Linux)
+
+```sh
+curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | bash
+```
+
+The script installs `tinacloud` to `~/.local/bin` and man pages to
+`~/.local/share/man/man1`. Set `INSTALL_PATH`, `MAN_PATH`, or `VERSION` to
+override the defaults:
+
+```sh
+curl -fsSL https://github.com/tinacms/tinacloud-cli/raw/main/scripts/install.sh | INSTALL_PATH=$HOME/bin VERSION=v0.3.1 bash
+```
+
+### Manual Download (Any Platform)
 Download and extract the archive file for your platform from the latest release
 on the [GitHub releases
 page](https://github.com/tinacms/tinacloud-cli/releases/).
@@ -43,17 +53,6 @@ $ make build man
 $ mv build/tinacloud /usr/local/bin/
 $ mv build/man/* /usr/local/share/man/man1/
 ```
-
-### Uninstall
-
-For the default installation, remove the binary and its manual pages:
-
-```
-rm /usr/local/bin/tinacloud /usr/local/share/man/man1/tinacloud*.1
-```
-
-If you set `INSTALL_PATH` or `MAN_PATH` when installing, remove
-`$INSTALL_PATH/tinacloud` and `$MAN_PATH/tinacloud*.1` instead.
 
 ## Getting started
 Before using `tinacloud`, you need to authenticate with TinaCloud:
@@ -95,8 +94,10 @@ Events are associated with the signed-in TinaCloud user when available;
 otherwise, they use a random ID for that CLI invocation.
 
 ### Enable Autocomplete
-Autocomplete can be enabled by installing one of the provided autocomplete
-scripts into your shell profile, if not there already.
+
+Homebrew installs `bash`, `zsh`, and `fish` completions with `tinacloud`.
+
+For other installs, add a completion script to your shell profile:
 
 ```
 $ tinacloud completion --help
@@ -111,6 +112,39 @@ Available Commands:
 Select the shell according to the terminal you use, then run `tinacloud
 completion <shell> --help`. Follow the printed instructions, then restart your
 terminal for the changes to take effect.
+
+## Uninstall
+
+### Homebrew
+
+```sh
+brew uninstall tinacloud
+brew untap tinacms/tap
+```
+
+### Install script
+
+```sh
+rm -f ~/.local/bin/tinacloud ~/.local/share/man/man1/tinacloud*.1
+```
+
+If you set `INSTALL_PATH` or `MAN_PATH`, remove `$INSTALL_PATH/tinacloud` and
+`$MAN_PATH/tinacloud*.1`.
+
+### Clear cached tokens
+
+Before uninstalling, sign out to revoke your refresh token and clear cached
+tokens:
+
+```sh
+tinacloud auth logout
+```
+
+After uninstalling, delete the config directory:
+
+- **macOS**: `~/Library/Application Support/tinacloud`
+- **Linux**: `~/.config/tinacloud` (or `$XDG_CONFIG_HOME/tinacloud` if set)
+- **Windows**: `%AppData%\tinacloud`
 
 ## Documentation
 - [Contribution guide - **please read before opening a PR**](./docs/contributing.md)
