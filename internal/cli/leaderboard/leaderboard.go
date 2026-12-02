@@ -28,6 +28,10 @@ type leaderboardJSONOutput struct {
 }
 
 func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Command {
+	return commandAt(cfg, target, time.Now().UTC())
+}
+
+func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Time) *command.Command {
 	idFlagName, targetName := "org-id", "organization"
 	if target == requests.Project {
 		idFlagName, targetName = "project-id", "project"
@@ -39,7 +43,6 @@ func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Comm
 	var allFlag = flagSet.Bool("all", false, "Include users with zero activity")
 	var periodFlag = flagSet.String("period", "", utils.PeriodHelp)
 
-	now := time.Now().UTC()
 	var toFlag = flagSet.String("to", now.Format(time.DateOnly), "End date (YYYY-MM-DD; default today in UTC)")
 	var fromFlag = flagSet.String("from", now.AddDate(0, 0, 1-now.Day()).Format(time.DateOnly), "Start date (YYYY-MM-DD; default first day of this month in UTC)")
 
@@ -59,7 +62,7 @@ func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Comm
 				}
 				from, to, err := utils.PeriodRange(*periodFlag, now)
 				if err != nil {
-					return err
+					return fmt.Errorf("failed to parse time period: %w", err)
 				}
 				*fromFlag, *toFlag = from, to
 			}

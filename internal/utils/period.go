@@ -2,11 +2,16 @@ package utils
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
-const PeriodHelp = "UTC period: today, yesterday, last-7-days, last-30-days, this-week, last-week, this-month, last-month, 3-months, 12-months, this-year, or last-year (3-months and 12-months include the current month)"
+var periods = []string{"today", "yesterday", "last-7-days", "last-30-days", "this-week", "last-week", "this-month", "last-month", "3-months", "12-months", "this-year", "last-year"}
 
+// PeriodHelp describes the supported UTC periods.
+var PeriodHelp = "UTC period: " + strings.Join(periods[:len(periods)-1], ", ") + ", or " + periods[len(periods)-1] + " (3-months and 12-months include the current month through today)"
+
+// PeriodRange returns inclusive UTC dates for period relative to now.
 func PeriodRange(period string, now time.Time) (string, string, error) {
 	now = now.UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
@@ -42,7 +47,7 @@ func PeriodRange(period string, now time.Time) (string, string, error) {
 		from = time.Date(today.Year()-1, time.January, 1, 0, 0, 0, 0, time.UTC)
 		to = time.Date(today.Year()-1, time.December, 31, 0, 0, 0, 0, time.UTC)
 	default:
-		return "", "", fmt.Errorf("unsupported period: %s", period)
+		return "", "", fmt.Errorf("unsupported period: %s (valid periods: %s)", period, strings.Join(periods, ", "))
 	}
 	return from.Format(time.DateOnly), to.Format(time.DateOnly), nil
 }

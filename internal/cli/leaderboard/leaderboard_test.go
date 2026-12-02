@@ -161,17 +161,26 @@ func TestCommandPeriod(t *testing.T) {
 	cfg := config.Config{}
 	cfg.TinaCloud.ContentEndpoint = server.URL
 
+	now := time.Date(2025, time.January, 31, 12, 0, 0, 0, time.UTC)
 	for _, period := range []string{"today", "yesterday", "last-7-days", "last-30-days", "this-week", "last-week", "this-month", "last-month", "3-months", "12-months", "this-year", "last-year"} {
-		if err := Command(cfg, requestapi.Organization).Dispatch([]string{"--org-id", "11111111-1111-4111-8111-111111111111", "--period", period, "--json"}, nil); err != nil {
-			t.Fatal(err)
-		}
-		r := <-requests
-		from, to, _ := utils.PeriodRange(period, time.Now().UTC())
-		if r.URL.Query().Get("from") != from || r.URL.Query().Get("to") != to {
-			t.Errorf("request = %s, want from=%s and to=%s", r.URL, from, to)
-		}
+		t.Run(period, func(t *testing.T) {
+			if err := commandAt(cfg, requestapi.Organization, now).Dispatch([]string{"--org-id", "11111111-1111-4111-8111-111111111111", "--period", period, "--json"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			r := <-requests
+			from, to, err := utils.PeriodRange(period, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.URL.Query().Get("from") != from || r.URL.Query().Get("to") != to {
+				t.Errorf("request = %s, want from=%s and to=%s", r.URL, from, to)
+			}
+		})
 	}
-	for _, flags := range [][]string{{"--period", "invalid"}, {"--period", "this-month", "--from", "2025-01-01"}, {"--period", "this-month", "--to", "2025-01-01"}} {
+	if err := Command(cfg, requestapi.Organization).Dispatch([]string{"--period", "invalid"}, nil); err == nil || !strings.Contains(err.Error(), "failed to parse time period: unsupported period: invalid (valid periods:") {
+		t.Errorf("Dispatch(invalid period) = %v, want supported periods error", err)
+	}
+	for _, flags := range [][]string{{"--period", "this-month", "--from", "2025-01-01"}, {"--period", "this-month", "--to", "2025-01-01"}} {
 		if err := Command(cfg, requestapi.Organization).Dispatch(flags, nil); err == nil {
 			t.Errorf("Dispatch(%v) succeeded, want error", flags)
 		}

@@ -29,7 +29,7 @@ type ProjectTotal struct {
 }
 
 func Command(cfg config.Config) *command.Command {
-	flagSet := flag.NewFlagSet("configure", flag.ContinueOnError)
+	flagSet := flag.NewFlagSet("activity", flag.ContinueOnError)
 	var periodFlag = flagSet.String("period", "last-month", utils.PeriodHelp)
 	var fromFlag = flagSet.String("from", "", "Start date (YYYY-MM-DD, UTC); must be used with --to")
 	var toFlag = flagSet.String("to", "", "End date (YYYY-MM-DD, UTC); must be used with --from")

@@ -24,9 +24,9 @@ View organisations available to the signed-in TinaCloud user and rank their user
 
     Use `--period` to select `today`, `yesterday`, `last-7-days`, `last-30-days`,
     `this-week`, `last-week`, `this-month`, `last-month`, `3-months`, `12-months`,
-    `this-year`, or `last-year` in UTC. The three- and twelve-month periods include the current month
-    through today. `last-month` covers the previous calendar month. `--period`
-    cannot be combined with `--from` or `--to`.
+    `this-year`, or `last-year` in UTC. The three- and twelve-month periods include
+    the current month through today. `last-month` covers the previous calendar
+    month. `--period` cannot be combined with `--from` or `--to`.
 
 ## EXAMPLES
 
