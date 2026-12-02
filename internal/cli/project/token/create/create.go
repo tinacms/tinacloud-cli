@@ -120,6 +120,9 @@ func runCreate(cfg config.Config, projectID, name, tokenType string, branches []
 	if err != nil {
 		return "", err
 	}
+	if created.Data == "" {
+		return "", errors.New("TinaCloud returned no token value")
+	}
 
 	fmt.Fprintf(os.Stderr, "Created token %q (%s, branches: %s)\n", name, tokenType, branches)
 	return created.Data, nil
