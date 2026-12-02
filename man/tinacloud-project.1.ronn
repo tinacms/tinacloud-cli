@@ -33,6 +33,9 @@ are not supplied explicitly.
   * `status`:
     Display a project's status.
 
+  * `token`:
+    Create content tokens.
+
   * `update`:
     Update site URLs or protected branches.
 
@@ -53,5 +56,6 @@ Copyright 2026 TinaCMS
 ## SEE ALSO
 
 tinacloud-project-create(1), tinacloud-project-list(1),
-tinacloud-project-status(1), tinacloud-project-update(1),
+tinacloud-project-status(1), tinacloud-project-token(1),
+tinacloud-project-update(1),
 tinacloud-configure(1)

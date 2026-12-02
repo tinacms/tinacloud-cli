@@ -1,0 +1,50 @@
+tinacloud-project-token-create(1) -- Create a content token and print its value
+===============================================================================
+
+## DESCRIPTION
+
+Create a content token for the given project and print only its value to
+standard output, so it can be piped. Messages go to standard error. If the
+project already has a token with the same name and type, its value is printed
+and no new token is created.
+
+## SYNOPSIS
+
+`tinacloud project token create`
+
+## OPTIONS
+
+  * `--project-id`:
+    TinaCloud project ID
+
+  * `--name`:
+    Token name (required)
+
+  * `--branch`:
+    Branch the token can read. Repeat for several branches (default "*")
+
+  * `--type`:
+    Token type, `read-only` or `search` (default "read-only")
+
+  * `--tina-dir`:
+    Path to the tina folder (default "tina")
+
+## EXAMPLES
+
+	$ tinacloud project token create \
+		--project-id 1e1d3398-8255-4812-9f67-388993734a01 \
+		--name "Vercel"
+
+Pipe the token into Vercel:
+
+	$ tinacloud project token create --name "Vercel" \
+		| vercel env add TINA_TOKEN production
+
+## COPYRIGHT
+
+Copyright 2026 TinaCMS
+
+## SEE ALSO
+
+tinacloud-project-token(1), tinacloud-project-status(1),
+tinacloud-project(1)

@@ -86,6 +86,10 @@ func TestRequestsMap401ToErrUnauthorized(t *testing.T) {
 			_, err := CreateProject(server.URL, "tok", "11111111-1111-4111-8111-111111111111", domain.PostV2ProjectsBody{})
 			return err
 		}},
+		{"CreateToken", func() error {
+			_, err := CreateToken(server.URL, "tok", "22222222-2222-4222-9222-222222222222", domain.PostV2TokenBody{})
+			return err
+		}},
 		{"PutProject", func() error {
 			return PutProject(server.URL, "tok", "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-9222-222222222222", domain.PutV2ProjectBody{})
 		}},
@@ -186,6 +190,30 @@ func TestPutProject(t *testing.T) {
 	}
 }
 
+func TestCreateToken(t *testing.T) {
+	server, rec := jsonServer(t, http.StatusCreated, `{"token":"abc","name":"Vercel","branches":["*"],"access":["db:read"]}`)
+
+	body := domain.PostV2TokenBody{Name: "Vercel", Branches: []string{"*"}, Access: []string{"db:read"}}
+	got, err := CreateToken(server.URL, "tok", "22222222-2222-4222-9222-222222222222", body)
+	if err != nil {
+		t.Fatalf("CreateToken() = %v, want nil error", err)
+	}
+	if rec.req.URL.Path != "/v2/apps/22222222-2222-4222-9222-222222222222/tokens" {
+		t.Errorf("request path = %q, want %q", rec.req.URL.Path, "/v2/apps/22222222-2222-4222-9222-222222222222/tokens")
+	}
+	if rec.req.Method != http.MethodPost {
+		t.Errorf("request method = %q, want %q", rec.req.Method, http.MethodPost)
+	}
+	for _, want := range []string{`"name":"Vercel"`, `"branches":["*"]`, `"access":["db:read"]`} {
+		if !strings.Contains(string(rec.body), want) {
+			t.Errorf("request body = %q, want it to contain %s", rec.body, want)
+		}
+	}
+	if got.Data != "abc" || got.Name != "Vercel" {
+		t.Errorf("CreateToken() parsed name %q, want Vercel with a token value", got.Name)
+	}
+}
+
 func TestGetPostHogToken(t *testing.T) {
 	server, rec := jsonServer(t, http.StatusOK, `{"api_key":"1234","endpoint":"https://ph.example"}`)
 
@@ -211,6 +239,7 @@ func TestRequestsRejectInvalidIDs(t *testing.T) {
 		"create":         func(id string) error { _, err := CreateProject("", "", id, domain.PostV2ProjectsBody{}); return err },
 		"update org":     func(id string) error { return PutProject("", "", id, validID, domain.PutV2ProjectBody{}) },
 		"update project": func(id string) error { return PutProject("", "", validID, id, domain.PutV2ProjectBody{}) },
+		"create token":   func(id string) error { _, err := CreateToken("", "", id, domain.PostV2TokenBody{}); return err },
 		"leaderboard":    func(id string) error { _, err := GetLeaderboard("", "", id, "", "", Organization); return err },
 	}
 	for name, call := range calls {
@@ -242,6 +271,10 @@ func TestRequestsCanonicalizeIDs(t *testing.T) {
 			return err
 		}},
 		{name: "update", path: "/v2/organizations/" + id + "/apps/" + id, call: func() error { return PutProject(server.URL, "token", alternate, alternate, domain.PutV2ProjectBody{}) }},
+		{name: "create token", path: "/v2/apps/" + id + "/tokens", call: func() error {
+			_, err := CreateToken(server.URL, "token", alternate, domain.PostV2TokenBody{})
+			return err
+		}},
 		{name: "leaderboard", path: "/leaderboard/org/" + id, call: func() error {
 			_, err := GetLeaderboard(server.URL, "token", alternate, "", "", Organization)
 			return err

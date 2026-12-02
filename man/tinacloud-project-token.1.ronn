@@ -1,0 +1,29 @@
+tinacloud-project-token(1) -- Manage TinaCloud project content tokens
+=====================================================================
+
+## SYNOPSIS
+
+`tinacloud project token` <command>
+
+## DESCRIPTION
+
+Create content tokens for a TinaCloud project.
+
+## COMMANDS
+
+  * `create`:
+    Create a content token and print its value.
+
+## EXAMPLES
+
+Create a read-only token for Vercel:
+
+	$ tinacloud project token create --name "Vercel"
+
+## COPYRIGHT
+
+Copyright 2026 TinaCMS
+
+## SEE ALSO
+
+tinacloud-project-token-create(1), tinacloud-project(1)
