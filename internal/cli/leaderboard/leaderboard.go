@@ -28,6 +28,10 @@ type leaderboardJSONOutput struct {
 }
 
 func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Command {
+	return commandAt(cfg, target, time.Now().UTC())
+}
+
+func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Time) *command.Command {
 	idFlagName, targetName := "org-id", "organization"
 	if target == requests.Project {
 		idFlagName, targetName = "project-id", "project"
@@ -37,9 +41,8 @@ func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Comm
 	var idFlag = flagSet.String(idFlagName, "", "TinaCloud "+targetName+" ID")
 	var tinaDirFlag = flagSet.String("tina-dir", domain.DefaultTinaDir, "Path to tina folder")
 	var allFlag = flagSet.Bool("all", false, "Include users with zero activity")
-	var periodFlag = flagSet.String("period", "", "UTC calendar period: this-month, last-month, 3-months, or 12-months (includes current month)")
+	var periodFlag = flagSet.String("period", "", utils.PeriodHelp)
 
-	now := time.Now().UTC()
 	var toFlag = flagSet.String("to", now.Format(time.DateOnly), "End date (YYYY-MM-DD; default today in UTC)")
 	var fromFlag = flagSet.String("from", now.AddDate(0, 0, 1-now.Day()).Format(time.DateOnly), "Start date (YYYY-MM-DD; default first day of this month in UTC)")
 
@@ -57,9 +60,9 @@ func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Comm
 				if fromSet || toSet {
 					return errors.New("--period cannot be combined with --from or --to")
 				}
-				from, to, err := periodDates(*periodFlag, now)
+				from, to, err := utils.PeriodRange(*periodFlag, now)
 				if err != nil {
-					return err
+					return fmt.Errorf("failed to parse time period: %w", err)
 				}
 				*fromFlag, *toFlag = from, to
 			}
@@ -126,13 +129,6 @@ func memberName(name string, formerMember bool) string {
 		return "Former member"
 	}
 	return "Unknown member"
-}
-
-func periodDates(period string, now time.Time) (string, string, error) {
-	if _, err := domain.LeaderboardPeriodFromString(period); err != nil {
-		return "", "", err
-	}
-	return utils.PeriodRange(period, now)
 }
 
 func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir, to, from string, target requests.LeaderboardTarget) (leaderboardJSONOutput, error) {

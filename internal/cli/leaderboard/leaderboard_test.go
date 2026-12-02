@@ -14,6 +14,7 @@ import (
 	"tina.io/tinacloud-cli/internal/auth"
 	"tina.io/tinacloud-cli/internal/config"
 	requestapi "tina.io/tinacloud-cli/internal/requests"
+	"tina.io/tinacloud-cli/internal/utils"
 )
 
 func TestCommandLeaderboard(t *testing.T) {
@@ -143,47 +144,6 @@ func TestCommandDefaultDatesUseUTC(t *testing.T) {
 	}
 }
 
-func TestPeriodDates(t *testing.T) {
-	now := time.Date(2024, time.March, 31, 12, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		period, from, to string
-	}{
-		{period: "this-month", from: "2024-03-01", to: "2024-03-31"},
-		{period: "last-month", from: "2024-02-01", to: "2024-02-29"},
-		{period: "3-months", from: "2024-01-01", to: "2024-03-31"},
-		{period: "12-months", from: "2023-04-01", to: "2024-03-31"},
-	} {
-		t.Run(tc.period, func(t *testing.T) {
-			from, to, err := periodDates(tc.period, now)
-			if err != nil || from != tc.from || to != tc.to {
-				t.Errorf("periodDates(%q) = %q, %q, %v; want %q, %q, nil", tc.period, from, to, err, tc.from, tc.to)
-			}
-		})
-	}
-	jan := time.Date(2025, time.January, 15, 12, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		period, from, to string
-	}{
-		{period: "last-month", from: "2024-12-01", to: "2024-12-31"},
-		{period: "3-months", from: "2024-11-01", to: "2025-01-15"},
-	} {
-		t.Run("january/"+tc.period, func(t *testing.T) {
-			from, to, err := periodDates(tc.period, jan)
-			if err != nil || from != tc.from || to != tc.to {
-				t.Errorf("periodDates(%q, %v) = %q, %q, %v; want %q, %q, nil", tc.period, jan, from, to, err, tc.from, tc.to)
-			}
-		})
-	}
-	if _, _, err := periodDates("invalid", now); err == nil {
-		t.Error("periodDates(invalid) succeeded, want error")
-	}
-	sydney := time.Date(2024, time.December, 1, 9, 0, 0, 0, time.FixedZone("Sydney", 11*60*60))
-	from, to, err := periodDates("this-month", sydney.UTC())
-	if err != nil || from != "2024-11-01" || to != "2024-11-30" {
-		t.Errorf("periodDates(this-month, %v UTC) = %q, %q, %v; want November 1 to 30", sydney.UTC(), from, to, err)
-	}
-}
-
 func TestCommandPeriod(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
@@ -201,15 +161,26 @@ func TestCommandPeriod(t *testing.T) {
 	cfg := config.Config{}
 	cfg.TinaCloud.ContentEndpoint = server.URL
 
-	if err := Command(cfg, requestapi.Organization).Dispatch([]string{"--org-id", "11111111-1111-4111-8111-111111111111", "--period", "last-month", "--json"}, nil); err != nil {
-		t.Fatal(err)
+	now := time.Date(2025, time.January, 31, 12, 0, 0, 0, time.UTC)
+	for _, period := range []string{"today", "yesterday", "last-7-days", "last-30-days", "this-week", "last-week", "this-month", "last-month", "3-months", "12-months", "this-year", "last-year"} {
+		t.Run(period, func(t *testing.T) {
+			if err := commandAt(cfg, requestapi.Organization, now).Dispatch([]string{"--org-id", "11111111-1111-4111-8111-111111111111", "--period", period, "--json"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			r := <-requests
+			from, to, err := utils.PeriodRange(period, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.URL.Query().Get("from") != from || r.URL.Query().Get("to") != to {
+				t.Errorf("request = %s, want from=%s and to=%s", r.URL, from, to)
+			}
+		})
 	}
-	r := <-requests
-	from, to, _ := periodDates("last-month", time.Now().UTC())
-	if r.URL.Query().Get("from") != from || r.URL.Query().Get("to") != to {
-		t.Errorf("request = %s, want from=%s and to=%s", r.URL, from, to)
+	if err := Command(cfg, requestapi.Organization).Dispatch([]string{"--period", "invalid"}, nil); err == nil || !strings.Contains(err.Error(), "failed to parse time period: unsupported period: invalid (valid periods:") {
+		t.Errorf("Dispatch(invalid period) = %v, want supported periods error", err)
 	}
-	for _, flags := range [][]string{{"--period", "invalid"}, {"--period", "this-month", "--from", "2025-01-01"}, {"--period", "this-month", "--to", "2025-01-01"}} {
+	for _, flags := range [][]string{{"--period", "this-month", "--from", "2025-01-01"}, {"--period", "this-month", "--to", "2025-01-01"}} {
 		if err := Command(cfg, requestapi.Organization).Dispatch(flags, nil); err == nil {
 			t.Errorf("Dispatch(%v) succeeded, want error", flags)
 		}

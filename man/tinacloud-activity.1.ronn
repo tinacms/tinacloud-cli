@@ -11,7 +11,7 @@ Shows how many content changes (contributions) the signed in user has made to th
 ## OPTIONS
 
 - `--period`:
-  Calendar period: `today`, `yesterday`, `last-7-days`, `last-30-days`, `this-week`, `last-week`, `this-month`, `last-month`, `this-year`, or `last-year`. Defaults to `last-month`. Cannot be combined with `--from` or `--to`.
+  UTC period: `today`, `yesterday`, `last-7-days`, `last-30-days`, `this-week`, `last-week`, `this-month`, `last-month`, `3-months`, `12-months`, `this-year`, or `last-year`. The three- and twelve-month periods include the current month through today. Defaults to `last-month`. Cannot be combined with `--from` or `--to`.
 
 - `--from`:
   Start date (UTC). Must be used with `--to`.
