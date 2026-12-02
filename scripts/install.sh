@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DEFAULT_VERSION="v0.3.0"
+DEFAULT_VERSION="v0.3.1"
 VERSION="${VERSION:-$DEFAULT_VERSION}"
 INSTALL_PATH="${INSTALL_PATH:-$HOME/.local/bin}"
 MAN_PATH="${MAN_PATH:-$HOME/.local/share/man/man1}"
