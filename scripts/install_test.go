@@ -54,6 +54,27 @@ func hostArchiveName(t *testing.T) string {
 	return fmt.Sprintf("tinacloud-%s-%s.tar.gz", osName, archName)
 }
 
+func defaultInstallVersion(t *testing.T) string {
+	t.Helper()
+
+	data, err := os.ReadFile("install.sh")
+	if err != nil {
+		t.Fatalf("os.ReadFile(%q) error = %v, want nil", "install.sh", err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		after, hasPrefix := strings.CutPrefix(line, `DEFAULT_VERSION="`)
+		if !hasPrefix {
+			continue
+		}
+		if version, hasSuffix := strings.CutSuffix(after, `"`); hasSuffix && version != "" {
+			return version
+		}
+	}
+	t.Fatal(`install.sh does not define DEFAULT_VERSION="<version>"`)
+	return ""
+}
+
 func buildReleaseArchive(t *testing.T, version string, manPages map[string]string) ([]byte, string) {
 	t.Helper()
 
@@ -273,17 +294,18 @@ func makeRestrictedPath(t *testing.T, opts restrictedPathOptions) (string, strin
 }
 
 func TestInstallDefaultUserLocal(t *testing.T) {
+	defaultVersion := defaultInstallVersion(t)
 	archiveName := hostArchiveName(t)
 	manPages := map[string]string{
 		"tinacloud.1":      ".TH TINACLOUD 1\n",
 		"tinacloud-auth.1": ".TH TINACLOUD-AUTH 1\n",
 	}
-	archiveData, checksum := buildReleaseArchive(t, "v0.2.0", manPages)
+	archiveData, checksum := buildReleaseArchive(t, defaultVersion, manPages)
 	checksumsBody := fmt.Sprintf("%s  %s\n", checksum, archiveName)
 
 	srv := newReleaseServer(t, map[string][]byte{
-		"/v0.2.0/" + archiveName: archiveData,
-		"/v0.2.0/checksums.txt":  []byte(checksumsBody),
+		"/" + defaultVersion + "/" + archiveName: archiveData,
+		"/" + defaultVersion + "/checksums.txt":  []byte(checksumsBody),
 	})
 
 	homeDir := t.TempDir()
@@ -325,7 +347,7 @@ func TestInstallDefaultUserLocal(t *testing.T) {
 	}
 
 	wantSubstrings := []string{
-		"tinacloud version v0.2.0",
+		"tinacloud version " + defaultVersion,
 		installedBin,
 		filepath.Join(defaultManDir, "tinacloud*.1"),
 		fmt.Sprintf("rm -f %s %s", installedBin, filepath.Join(defaultManDir, "tinacloud*.1")),
@@ -351,8 +373,9 @@ func TestInstallDefaultUserLocal(t *testing.T) {
 }
 
 func TestInstallChecksumFailClosed(t *testing.T) {
+	defaultVersion := defaultInstallVersion(t)
 	archiveName := hostArchiveName(t)
-	archiveData, validChecksum := buildReleaseArchive(t, "v0.2.0", map[string]string{
+	archiveData, validChecksum := buildReleaseArchive(t, defaultVersion, map[string]string{
 		"tinacloud.1": ".TH TINACLOUD 1\n",
 	})
 	otherArchive := "tinacloud-other-arch.tar.gz"
@@ -386,10 +409,10 @@ func TestInstallChecksumFailClosed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			files := map[string][]byte{
-				"/v0.2.0/" + archiveName: archiveData,
+				"/" + defaultVersion + "/" + archiveName: archiveData,
 			}
 			if tt.checksumsBody != nil {
-				files["/v0.2.0/checksums.txt"] = []byte(*tt.checksumsBody)
+				files["/"+defaultVersion+"/checksums.txt"] = []byte(*tt.checksumsBody)
 			}
 			srv := newReleaseServer(t, files)
 
@@ -423,15 +446,16 @@ func TestInstallChecksumFailClosed(t *testing.T) {
 }
 
 func TestInstallSHA256Tools(t *testing.T) {
+	defaultVersion := defaultInstallVersion(t)
 	archiveName := hostArchiveName(t)
-	archiveData, checksum := buildReleaseArchive(t, "v0.2.0", map[string]string{
+	archiveData, checksum := buildReleaseArchive(t, defaultVersion, map[string]string{
 		"tinacloud.1": ".TH TINACLOUD 1\n",
 	})
 
 	t.Run("prefers sha256sum when available", func(t *testing.T) {
 		srv := newReleaseServer(t, map[string][]byte{
-			"/v0.2.0/" + archiveName: archiveData,
-			"/v0.2.0/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
+			"/" + defaultVersion + "/" + archiveName: archiveData,
+			"/" + defaultVersion + "/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
 		})
 		homeDir := t.TempDir()
 		tmpDir := t.TempDir()
@@ -469,8 +493,8 @@ func TestInstallSHA256Tools(t *testing.T) {
 	t.Run("falls back to shasum -a 256 when sha256sum is absent", func(t *testing.T) {
 		checksumsBody := fmt.Sprintf("%s *%s\r\n", strings.ToUpper(checksum), archiveName)
 		srv := newReleaseServer(t, map[string][]byte{
-			"/v0.2.0/" + archiveName: archiveData,
-			"/v0.2.0/checksums.txt":  []byte(checksumsBody),
+			"/" + defaultVersion + "/" + archiveName: archiveData,
+			"/" + defaultVersion + "/checksums.txt":  []byte(checksumsBody),
 		})
 		homeDir := t.TempDir()
 		tmpDir := t.TempDir()
@@ -504,8 +528,8 @@ func TestInstallSHA256Tools(t *testing.T) {
 
 	t.Run("fails closed when neither sha256sum nor shasum is present", func(t *testing.T) {
 		srv := newReleaseServer(t, map[string][]byte{
-			"/v0.2.0/" + archiveName: archiveData,
-			"/v0.2.0/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
+			"/" + defaultVersion + "/" + archiveName: archiveData,
+			"/" + defaultVersion + "/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
 		})
 		homeDir := t.TempDir()
 		tmpDir := t.TempDir()
@@ -548,8 +572,9 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 		t.Skip("skipping permission test when running as root")
 	}
 
+	defaultVersion := defaultInstallVersion(t)
 	archiveName := hostArchiveName(t)
-	archiveData, checksum := buildReleaseArchive(t, "v0.2.0", map[string]string{
+	archiveData, checksum := buildReleaseArchive(t, defaultVersion, map[string]string{
 		"tinacloud.1": ".TH TINACLOUD 1\n",
 	})
 
@@ -597,12 +622,12 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requestCount.Add(1)
 				switch r.URL.Path {
-				case "/v0.2.0/" + archiveName:
+				case "/" + defaultVersion + "/" + archiveName:
 					w.WriteHeader(http.StatusOK)
 					if _, writeErr := w.Write(archiveData); writeErr != nil {
 						t.Errorf("w.Write(%q) error = %v, want nil", r.URL.Path, writeErr)
 					}
-				case "/v0.2.0/checksums.txt":
+				case "/" + defaultVersion + "/checksums.txt":
 					w.WriteHeader(http.StatusOK)
 					if _, writeErr := fmt.Fprintf(w, "%s  %s\n", checksum, archiveName); writeErr != nil {
 						t.Errorf("fmt.Fprintf(%q) error = %v, want nil", r.URL.Path, writeErr)
@@ -659,13 +684,14 @@ func TestInstallUnwritablePathsNoSudo(t *testing.T) {
 }
 
 func TestInstallMissingFromPATH(t *testing.T) {
+	defaultVersion := defaultInstallVersion(t)
 	archiveName := hostArchiveName(t)
-	archiveData, checksum := buildReleaseArchive(t, "v0.2.0", map[string]string{
+	archiveData, checksum := buildReleaseArchive(t, defaultVersion, map[string]string{
 		"tinacloud.1": ".TH TINACLOUD 1\n",
 	})
 	srv := newReleaseServer(t, map[string][]byte{
-		"/v0.2.0/" + archiveName: archiveData,
-		"/v0.2.0/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
+		"/" + defaultVersion + "/" + archiveName: archiveData,
+		"/" + defaultVersion + "/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
 	})
 
 	homeDir := t.TempDir()
@@ -693,8 +719,9 @@ func TestInstallMissingFromPATH(t *testing.T) {
 		t.Fatalf("runInstaller(installPath=%q) error = %v, want nil\noutput:\n%s", installDir, err, out)
 	}
 
-	if !strings.Contains(out, "tinacloud version v0.2.0") {
-		t.Errorf("runInstaller(installPath=%q) output:\n%s\nwant substring %q", installDir, out, "tinacloud version v0.2.0")
+	wantVersion := "tinacloud version " + defaultVersion
+	if !strings.Contains(out, wantVersion) {
+		t.Errorf("runInstaller(installPath=%q) output:\n%s\nwant substring %q", installDir, out, wantVersion)
 	}
 	wantExport := fmt.Sprintf("export PATH=%q", installDir+":$PATH")
 	if !strings.Contains(out, "WARNING:") || !strings.Contains(out, wantExport) {
@@ -706,15 +733,16 @@ func TestInstallMissingFromPATH(t *testing.T) {
 }
 
 func TestInstallShadowingBinary(t *testing.T) {
+	defaultVersion := defaultInstallVersion(t)
 	archiveName := hostArchiveName(t)
-	archiveData, checksum := buildReleaseArchive(t, "v0.2.0", map[string]string{
+	archiveData, checksum := buildReleaseArchive(t, defaultVersion, map[string]string{
 		"tinacloud.1": ".TH TINACLOUD 1\n",
 	})
 
 	t.Run("warns when earlier binary on PATH shadows installed binary", func(t *testing.T) {
 		srv := newReleaseServer(t, map[string][]byte{
-			"/v0.2.0/" + archiveName: archiveData,
-			"/v0.2.0/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
+			"/" + defaultVersion + "/" + archiveName: archiveData,
+			"/" + defaultVersion + "/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
 		})
 
 		homeDir := t.TempDir()
@@ -743,8 +771,9 @@ func TestInstallShadowingBinary(t *testing.T) {
 			t.Fatalf("runInstaller(shadow=%q) error = %v, want nil\noutput:\n%s", oldBin, err, out)
 		}
 
-		if !strings.Contains(out, "tinacloud version v0.2.0") {
-			t.Errorf("runInstaller(shadow=%q) output:\n%s\nwant substring %q", oldBin, out, "tinacloud version v0.2.0")
+		wantVersion := "tinacloud version " + defaultVersion
+		if !strings.Contains(out, wantVersion) {
+			t.Errorf("runInstaller(shadow=%q) output:\n%s\nwant substring %q", oldBin, out, wantVersion)
 		}
 		if strings.Contains(out, "tinacloud version v0.1.0") {
 			t.Errorf("runInstaller(shadow=%q) output:\n%s\ndid not want substring %q", oldBin, out, "tinacloud version v0.1.0")
@@ -763,8 +792,8 @@ func TestInstallShadowingBinary(t *testing.T) {
 
 	t.Run("advises brew uninstall when shadowing symlink targets Homebrew Cellar", func(t *testing.T) {
 		srv := newReleaseServer(t, map[string][]byte{
-			"/v0.2.0/" + archiveName: archiveData,
-			"/v0.2.0/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
+			"/" + defaultVersion + "/" + archiveName: archiveData,
+			"/" + defaultVersion + "/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
 		})
 
 		homeDir := t.TempDir()
@@ -808,8 +837,9 @@ func TestInstallShadowingBinary(t *testing.T) {
 			t.Fatalf("runInstaller(homebrewShadow=%q) error = %v, want nil\noutput:\n%s", brewSymlink, err, out)
 		}
 
-		if !strings.Contains(out, "tinacloud version v0.2.0") {
-			t.Errorf("runInstaller(homebrewShadow=%q) output:\n%s\nwant substring %q", brewSymlink, out, "tinacloud version v0.2.0")
+		wantVersion := "tinacloud version " + defaultVersion
+		if !strings.Contains(out, wantVersion) {
+			t.Errorf("runInstaller(homebrewShadow=%q) output:\n%s\nwant substring %q", brewSymlink, out, wantVersion)
 		}
 		if !strings.Contains(out, "WARNING:") || !strings.Contains(out, "shadows") {
 			t.Errorf("runInstaller(homebrewShadow=%q) output:\n%s\nwant substrings %q and %q", brewSymlink, out, "WARNING:", "shadows")
@@ -834,8 +864,8 @@ func TestInstallShadowingBinary(t *testing.T) {
 
 	t.Run("does not warn when PATH and INSTALL_PATH resolve to same symlink target", func(t *testing.T) {
 		srv := newReleaseServer(t, map[string][]byte{
-			"/v0.2.0/" + archiveName: archiveData,
-			"/v0.2.0/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
+			"/" + defaultVersion + "/" + archiveName: archiveData,
+			"/" + defaultVersion + "/checksums.txt":  []byte(fmt.Sprintf("%s  %s\n", checksum, archiveName)),
 		})
 
 		baseDir := t.TempDir()

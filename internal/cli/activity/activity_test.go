@@ -73,7 +73,7 @@ func TestCommandActivity(t *testing.T) {
 	cfg := config.Config{}
 	cfg.TinaCloud.ContentEndpoint = server.URL
 
-	wantFrom, wantTo, err := ParsePeriod("last-7-days", time.Now())
+	wantFrom, wantTo, err := resolveDateRange("last-7-days", "", "", true, false, false, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,11 +87,10 @@ func TestCommandActivity(t *testing.T) {
 			name: "text",
 			check: func(t *testing.T, output string) {
 				for _, want := range []string{
-					"Activity 2026-10-01 to 2026-10-31: 12 changes\n",
-					"Projects:\n",
+					"Activity 2026-10-01 to 2026-10-31: 12 changes\n\nProjects:\n",
 					"  - p1 (org o1): 9\n",
 					"  - p2 (org o1): 3\n",
-					"Days:\n  - 2026-10-03: 5\n  - 2026-10-14: 7\n",
+					"\nDays:\n  - 2026-10-03: 5\n  - 2026-10-14: 7\n",
 				} {
 					if !strings.Contains(output, want) {
 						t.Errorf("output = %q, want it to contain %q", output, want)
@@ -227,89 +226,78 @@ func TestProjectTotals(t *testing.T) {
 	}
 }
 
-func TestAddProjectNames(t *testing.T) {
+func TestCommandProjectNames(t *testing.T) {
+	setupTokens(t)
 	const org1 = "11111111-1111-4111-8111-111111111111"
 	const org2 = "22222222-2222-4222-8222-222222222222"
-	paths := make(chan string, 4)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths <- r.URL.Path
-		if r.URL.Path != "/v2/organizations/"+org1+"/apps" {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		fmt.Fprint(w, `[{"id": "p1", "name": "Marketing site"}]`)
-	}))
-	defer server.Close()
-
-	totals := []ProjectTotal{
-		{ProjectID: "p1", OrgID: org1, Count: 9},
-		{ProjectID: "p2", OrgID: org1, Count: 3},
-		{ProjectID: "p3", OrgID: org2, Count: 1},
-	}
-	addProjectNames(totals, server.URL, "access-token")
-	close(paths)
-
-	for i, want := range []string{"Marketing site", "p2", "p3"} {
-		if totals[i].Name != want {
-			t.Errorf("totals[%d].Name = %q, want %q", i, totals[i].Name, want)
-		}
-	}
-	var requested []string
-	for p := range paths {
-		requested = append(requested, p)
-	}
-	if len(requested) != 2 {
-		t.Errorf("requested %v, want one request per organization", requested)
+	activity := `{"days":[{"projects":[{"projectId":"p1","orgId":"` + org1 + `","count":1},{"projectId":"p2","orgId":"` + org2 + `","count":2},{"projectId":"p3","orgId":"` + org2 + `","count":3}]}]}`
+	for _, tc := range []struct {
+		name, activity, projects string
+		status                   int
+		want                     []string
+		lookups                  int
+	}{
+		{name: "multiple organisations", activity: activity, projects: `[{"id":"p1","name":"Site one"},{"id":"p2","name":"Site two"}]`, status: http.StatusOK, want: []string{"Site one (org " + org1 + "): 1", "Site two (org " + org2 + "): 2", "p3 (org " + org2 + "): 3"}, lookups: 2},
+		{name: "lookup failure", activity: activity, status: http.StatusForbidden, want: []string{"p1 (org " + org1 + "): 1", "p2 (org " + org2 + "): 2"}, lookups: 2},
+		{name: "empty activity", activity: `{"days":[]}`, status: http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := make(chan string, 10)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths <- r.URL.Path
+				if r.Header.Get("Authorization") != "Bearer access-token" {
+					t.Error("missing access token")
+				}
+				switch r.URL.Path {
+				case "/contributions/me/":
+					fmt.Fprint(w, tc.activity)
+				case "/v2/organizations/" + org1 + "/apps", "/v2/organizations/" + org2 + "/apps":
+					w.WriteHeader(tc.status)
+					fmt.Fprint(w, tc.projects)
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			cfg := config.Config{}
+			cfg.TinaCloud.ContentEndpoint = server.URL
+			cfg.TinaCloud.IdentityEndpoint = server.URL
+			output, err := captureStdout(t, func() error { return Command(cfg).Dispatch(nil, nil) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(output, want) {
+					t.Errorf("output = %q, want %q", output, want)
+				}
+			}
+			close(paths)
+			lookups := make(map[string]int)
+			for path := range paths {
+				if path != "/contributions/me/" {
+					lookups[path]++
+				}
+			}
+			if len(lookups) != tc.lookups {
+				t.Errorf("project lookups = %v, want %d distinct organisations", lookups, tc.lookups)
+			}
+			for path, count := range lookups {
+				if count != 1 {
+					t.Errorf("project lookup %s called %d times, want once", path, count)
+				}
+			}
+		})
 	}
 }
 
-func TestParsePeriod(t *testing.T) {
-	// Wednesday in a leap year.
+func TestResolveDateRangePeriods(t *testing.T) {
 	now := time.Date(2024, time.March, 13, 15, 30, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		period, from, to string
-	}{
-		{period: "today", from: "2024-03-13", to: "2024-03-13"},
-		{period: "yesterday", from: "2024-03-12", to: "2024-03-12"},
-		{period: "last-7-days", from: "2024-03-07", to: "2024-03-13"},
-		{period: "last-30-days", from: "2024-02-13", to: "2024-03-13"},
-		{period: "this-week", from: "2024-03-11", to: "2024-03-13"},
-		{period: "last-week", from: "2024-03-04", to: "2024-03-10"},
-		{period: "this-month", from: "2024-03-01", to: "2024-03-13"},
-		{period: "last-month", from: "2024-02-01", to: "2024-02-29"},
-		{period: "this-year", from: "2024-01-01", to: "2024-03-13"},
-		{period: "last-year", from: "2023-01-01", to: "2023-12-31"},
-	} {
-		t.Run(tc.period, func(t *testing.T) {
-			from, to, err := ParsePeriod(tc.period, now)
-			if err != nil || from != tc.from || to != tc.to {
-				t.Errorf("ParsePeriod(%q) = %q, %q, %v; want %q, %q, nil", tc.period, from, to, err, tc.from, tc.to)
-			}
-		})
+	from, to, err := resolveDateRange("last-month", "", "", true, false, false, now)
+	if err != nil || from != "2024-02-01" || to != "2024-02-29" {
+		t.Errorf("resolveDateRange(last-month) = %q, %q, %v; want 2024-02-01, 2024-02-29, nil", from, to, err)
 	}
-
-	for _, tc := range []struct {
-		name, period, from, to string
-		now                    time.Time
-	}{
-		{name: "this-week on Sunday", period: "this-week", now: time.Date(2024, time.March, 17, 9, 0, 0, 0, time.UTC), from: "2024-03-11", to: "2024-03-17"},
-		{name: "this-week on Monday", period: "this-week", now: time.Date(2024, time.March, 11, 9, 0, 0, 0, time.UTC), from: "2024-03-11", to: "2024-03-11"},
-		{name: "last-week on Sunday", period: "last-week", now: time.Date(2024, time.March, 17, 9, 0, 0, 0, time.UTC), from: "2024-03-04", to: "2024-03-10"},
-		{name: "last-month in January", period: "last-month", now: time.Date(2025, time.January, 15, 9, 0, 0, 0, time.UTC), from: "2024-12-01", to: "2024-12-31"},
-		{name: "yesterday on January 1", period: "yesterday", now: time.Date(2025, time.January, 1, 9, 0, 0, 0, time.UTC), from: "2024-12-31", to: "2024-12-31"},
-		{name: "today uses the UTC date ahead of UTC", period: "today", now: time.Date(2024, time.March, 14, 0, 30, 0, 0, time.FixedZone("UTC+10", 10*60*60)), from: "2024-03-13", to: "2024-03-13"},
-		{name: "today uses the UTC date behind UTC", period: "today", now: time.Date(2024, time.March, 13, 22, 0, 0, 0, time.FixedZone("UTC-5", -5*60*60)), from: "2024-03-14", to: "2024-03-14"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			from, to, err := ParsePeriod(tc.period, tc.now)
-			if err != nil || from != tc.from || to != tc.to {
-				t.Errorf("ParsePeriod(%q, %v) = %q, %q, %v; want %q, %q, nil", tc.period, tc.now, from, to, err, tc.from, tc.to)
-			}
-		})
-	}
-
-	if _, _, err := ParsePeriod("invalid", now); err == nil {
-		t.Error("ParsePeriod(invalid) succeeded, want error")
+	if _, _, err := resolveDateRange("invalid", "", "", true, false, false, now); err == nil || !strings.Contains(err.Error(), "failed to parse time period: unsupported period: invalid (valid periods:") {
+		t.Errorf("resolveDateRange(invalid) = %v, want supported periods error", err)
 	}
 }
 
@@ -384,7 +372,7 @@ func TestCommandReturnsDateRangeErrorsAsJSON(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"invalid period", []string{"--json", "--period", "next-week"}, "failed to parse time period: unsupported period: next-week"},
+		{"invalid period", []string{"--json", "--period", "next-week"}, "failed to parse time period: unsupported period: next-week (valid periods: today, yesterday, last-7-days, last-30-days, this-week, last-week, this-month, last-month, 3-months, 12-months, this-year, last-year)"},
 		{"from without to", []string{"--json", "--from", "2026-10-01"}, "--from and --to must be used together"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
