@@ -316,10 +316,10 @@ func TestComparison(t *testing.T) {
 		queryFrom, queryTo, response string
 		wantComparison, wantInactive bool
 	}{
-		{name: "preset organization", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-31", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-31",`, wantComparison: true},
+		{name: "preset organization", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-05", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-05",`, wantComparison: true},
 		{name: "explicit project", target: requestapi.Project, flags: []string{"--compare-from", "2026-09-01", "--compare-to", "2026-09-30", "--all"}, queryFrom: "2026-09-01", queryTo: "2026-09-30", response: `"compareFrom":"2026-09-01","compareTo":"2026-09-30",`, wantComparison: true, wantInactive: true},
-		{name: "response controls columns", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-31"},
-		{name: "json", target: requestapi.Project, flags: []string{"--compare", "--json"}, queryFrom: "2026-10-01", queryTo: "2026-10-31", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-31",`, wantComparison: true},
+		{name: "response controls columns", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-05"},
+		{name: "json", target: requestapi.Project, flags: []string{"--compare", "--json"}, queryFrom: "2026-10-01", queryTo: "2026-10-05", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-05",`, wantComparison: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -398,7 +398,9 @@ func TestComparisonRange(t *testing.T) {
 		period, from, to, wantFrom, wantTo string
 		custom                             bool
 	}{
-		{period: "this-month", from: "2026-11-01", to: "2026-11-05", wantFrom: "2026-10-01", wantTo: "2026-10-31"},
+		{period: "this-month", from: "2026-11-01", to: "2026-11-05", wantFrom: "2026-10-01", wantTo: "2026-10-05"},
+		{period: "this-month", from: "2026-03-01", to: "2026-03-31", wantFrom: "2026-02-01", wantTo: "2026-02-28"},
+		{period: "this-month", from: "2024-03-01", to: "2024-03-31", wantFrom: "2024-02-01", wantTo: "2024-02-29"},
 		{period: "last-month", from: "2024-02-01", to: "2024-02-29", wantFrom: "2024-01-01", wantTo: "2024-01-31"},
 		{period: "this-week", from: "2026-11-02", to: "2026-11-05", wantFrom: "2026-10-26", wantTo: "2026-11-01"},
 		{period: "3-months", from: "2026-09-01", to: "2026-11-05", wantFrom: "2026-06-01", wantTo: "2026-08-31"},

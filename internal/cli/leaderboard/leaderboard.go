@@ -178,7 +178,12 @@ func comparisonRange(period, from, to string, custom bool) (string, string) {
 
 	if !custom {
 		switch period {
-		case "", "this-month", "last-month":
+		case "", "this-month":
+			previousStart = start.AddDate(0, -1, 0)
+			if day := previousStart.AddDate(0, 0, end.Day()-1); day.Before(previousEnd) {
+				previousEnd = day
+			}
+		case "last-month":
 			previousStart = start.AddDate(0, -1, 0)
 		case "3-months":
 			previousStart = start.AddDate(0, -3, 0)

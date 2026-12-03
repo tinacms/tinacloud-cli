@@ -30,6 +30,11 @@ are not supplied explicitly.
     `last-month` covers the previous calendar month. `--tina-dir` selects the
     tina folder used to find the configured project.
 
+    Use `--compare` to compare with an earlier period. For the current month,
+    the comparison covers the same days in the previous month, up to its last
+    day. Use `--compare-from` and `--compare-to` together to select comparison
+    dates in YYYY-MM-DD format; these imply `--compare`.
+
   * `status`:
     Display a project's status.
 
