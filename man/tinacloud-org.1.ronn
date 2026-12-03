@@ -28,6 +28,15 @@ View organisations available to the signed-in TinaCloud user and rank their user
     the current month through today. `last-month` covers the previous calendar
     month. `--period` cannot be combined with `--from` or `--to`.
 
+    Use `--compare` to compare with an earlier period. For the current month,
+    the comparison covers the same days in the previous month, up to its last
+    day. Use `--compare-from` and `--compare-to` together to select comparison
+    dates in YYYY-MM-DD format; these imply `--compare`.
+    The three- and twelve-month presets compare against the preceding three or
+    twelve full calendar months, matching the dashboard. `this-week` and
+    `this-year` compare the elapsed days with the same part of the prior period.
+    Comparison dates cannot be combined with `--compare=false`.
+
 ## EXAMPLES
 
 List the organisations available to the signed-in account:
