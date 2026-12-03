@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"slices"
 	"strings"
@@ -57,6 +58,41 @@ func TestDispatch(t *testing.T) {
 			}
 			if !slices.Equal(called, tc.wantLog) {
 				t.Errorf("Dispatch(%v) called %v, want %v", tc.args, called, tc.wantLog)
+			}
+		})
+	}
+}
+
+func TestDispatchSuggestsCommands(t *testing.T) {
+	root := &Command{SubCommands: []*Command{
+		{Name: "project", SubCommands: []*Command{{Name: "create"}, {Name: "list"}}},
+		{Name: "cat"},
+		{Name: "car"},
+	}}
+	tests := []struct {
+		name        string
+		args        []string
+		want        string
+		suggestions []string
+	}{
+		{name: "missing letter", args: []string{"projet"}, want: "unrecognized command \"projet\"", suggestions: []string{"project"}},
+		{name: "transposed letters", args: []string{"proejct"}, want: "unrecognized command \"proejct\"", suggestions: []string{"project"}},
+		{name: "nested command", args: []string{"project", "crete"}, want: "unrecognized command \"crete\"", suggestions: []string{"create"}},
+		{name: "ties", args: []string{"cap"}, want: "unrecognized command \"cap\"", suggestions: []string{"cat", "car"}},
+		{name: "no close match", args: []string{"nonsense"}, want: "unrecognized command \"nonsense\""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := root.Dispatch(tc.args, nil)
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("Dispatch(%v) = %v, want %q", tc.args, err, tc.want)
+			}
+			var commandErr *UnrecognizedCommandError
+			if !errors.As(err, &commandErr) {
+				t.Fatalf("Dispatch(%v) error = %v, want UnrecognizedCommandError", tc.args, err)
+			}
+			if !slices.Equal(commandErr.Suggestions, tc.suggestions) {
+				t.Errorf("Dispatch(%v) suggestions = %v, want %v", tc.args, commandErr.Suggestions, tc.suggestions)
 			}
 		})
 	}
