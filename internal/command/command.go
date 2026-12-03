@@ -19,6 +19,16 @@ type Command struct {
 	Run             func(args []string) error
 }
 
+// UnrecognizedCommandError contains suggestions for an unknown command.
+type UnrecognizedCommandError struct {
+	command     string
+	Suggestions []string
+}
+
+func (e *UnrecognizedCommandError) Error() string {
+	return fmt.Sprintf("unrecognized command %q", e.command)
+}
+
 func (c *Command) Dispatch(args []string, path []string) error {
 	if len(c.SubCommands) == 0 && helpRequested(args) {
 		c.PrintUsage(os.Stdout, path)
@@ -74,8 +84,6 @@ func (c *Command) Dispatch(args []string, path []string) error {
 
 	c.PrintUsage(os.Stderr, path)
 
-	message := fmt.Sprintf("unrecognized command %q", command)
-
 	var suggestions []string
 
 	// Allow up to two edits.
@@ -98,11 +106,7 @@ func (c *Command) Dispatch(args []string, path []string) error {
 		}
 	}
 
-	if len(suggestions) > 0 {
-		message += "\n\nDid you mean?\n  " + strings.Join(suggestions, "\n  ")
-	}
-
-	return fmt.Errorf("%s", message)
+	return &UnrecognizedCommandError{command: command, Suggestions: suggestions}
 }
 
 // Optimal string alignment.

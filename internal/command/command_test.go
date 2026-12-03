@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"slices"
 	"strings"
@@ -69,14 +70,15 @@ func TestDispatchSuggestsCommands(t *testing.T) {
 		{Name: "car"},
 	}}
 	tests := []struct {
-		name string
-		args []string
-		want string
+		name        string
+		args        []string
+		want        string
+		suggestions []string
 	}{
-		{name: "missing letter", args: []string{"projet"}, want: "unrecognized command \"projet\"\n\nDid you mean?\n  project"},
-		{name: "transposed letters", args: []string{"proejct"}, want: "unrecognized command \"proejct\"\n\nDid you mean?\n  project"},
-		{name: "nested command", args: []string{"project", "crete"}, want: "unrecognized command \"crete\"\n\nDid you mean?\n  create"},
-		{name: "ties", args: []string{"cap"}, want: "unrecognized command \"cap\"\n\nDid you mean?\n  cat\n  car"},
+		{name: "missing letter", args: []string{"projet"}, want: "unrecognized command \"projet\"", suggestions: []string{"project"}},
+		{name: "transposed letters", args: []string{"proejct"}, want: "unrecognized command \"proejct\"", suggestions: []string{"project"}},
+		{name: "nested command", args: []string{"project", "crete"}, want: "unrecognized command \"crete\"", suggestions: []string{"create"}},
+		{name: "ties", args: []string{"cap"}, want: "unrecognized command \"cap\"", suggestions: []string{"cat", "car"}},
 		{name: "no close match", args: []string{"nonsense"}, want: "unrecognized command \"nonsense\""},
 	}
 	for _, tc := range tests {
@@ -84,6 +86,13 @@ func TestDispatchSuggestsCommands(t *testing.T) {
 			err := root.Dispatch(tc.args, nil)
 			if err == nil || err.Error() != tc.want {
 				t.Errorf("Dispatch(%v) = %v, want %q", tc.args, err, tc.want)
+			}
+			var commandErr *UnrecognizedCommandError
+			if !errors.As(err, &commandErr) {
+				t.Fatalf("Dispatch(%v) error = %v, want UnrecognizedCommandError", tc.args, err)
+			}
+			if !slices.Equal(commandErr.Suggestions, tc.suggestions) {
+				t.Errorf("Dispatch(%v) suggestions = %v, want %v", tc.args, commandErr.Suggestions, tc.suggestions)
 			}
 		})
 	}
