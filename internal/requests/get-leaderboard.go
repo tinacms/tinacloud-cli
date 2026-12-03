@@ -18,8 +18,13 @@ const (
 	Organization LeaderboardTarget = "org"
 )
 
-func GetLeaderboard(endpoint, accessToken, id, to, from, compareFrom, compareTo string, target LeaderboardTarget) (domain.GetLeaderboardResponse, error) {
-	if (compareFrom == "") != (compareTo == "") {
+type LeaderboardQuery struct {
+	From, To               string
+	CompareFrom, CompareTo string
+}
+
+func GetLeaderboard(endpoint, accessToken, id string, target LeaderboardTarget, dates LeaderboardQuery) (domain.GetLeaderboardResponse, error) {
+	if (dates.CompareFrom == "") != (dates.CompareTo == "") {
 		return domain.GetLeaderboardResponse{}, fmt.Errorf("compareFrom and compareTo must be used together")
 	}
 
@@ -28,10 +33,10 @@ func GetLeaderboard(endpoint, accessToken, id, to, from, compareFrom, compareTo 
 		return domain.GetLeaderboardResponse{}, err
 	}
 
-	query := url.Values{"to": {to}, "from": {from}}
-	if compareFrom != "" {
-		query.Set("compareFrom", compareFrom)
-		query.Set("compareTo", compareTo)
+	query := url.Values{"to": {dates.To}, "from": {dates.From}}
+	if dates.CompareFrom != "" {
+		query.Set("compareFrom", dates.CompareFrom)
+		query.Set("compareTo", dates.CompareTo)
 	}
 
 	req, err := http.NewRequest(

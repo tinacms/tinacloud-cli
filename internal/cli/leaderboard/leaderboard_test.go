@@ -318,6 +318,7 @@ func TestComparison(t *testing.T) {
 	}{
 		{name: "preset organization", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-05", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-05",`, wantComparison: true},
 		{name: "explicit project", target: requestapi.Project, flags: []string{"--compare-from", "2026-09-01", "--compare-to", "2026-09-30", "--all"}, queryFrom: "2026-09-01", queryTo: "2026-09-30", response: `"compareFrom":"2026-09-01","compareTo":"2026-09-30",`, wantComparison: true, wantInactive: true},
+		{name: "three month preset", target: requestapi.Project, flags: []string{"--period", "3-months", "--compare"}, queryFrom: "2026-06-01", queryTo: "2026-08-31", response: `"compareFrom":"2026-06-01","compareTo":"2026-08-31",`, wantComparison: true},
 		{name: "response controls columns", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-05"},
 		{name: "json", target: requestapi.Project, flags: []string{"--compare", "--json"}, queryFrom: "2026-10-01", queryTo: "2026-10-05", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-05",`, wantComparison: true},
 	} {
@@ -391,6 +392,11 @@ func TestComparisonValidation(t *testing.T) {
 			}
 		}
 	}
+
+	flags := []string{"--compare=false", "--compare-from", "2026-01-01", "--compare-to", "2026-01-31"}
+	if err := Command(config.Config{}, requestapi.Organization).Dispatch(flags, nil); err == nil || !strings.Contains(err.Error(), "--compare=false cannot be combined") {
+		t.Errorf("Dispatch(%v) = %v, want conflicting flags error", flags, err)
+	}
 }
 
 func TestComparisonRange(t *testing.T) {
@@ -402,10 +408,17 @@ func TestComparisonRange(t *testing.T) {
 		{period: "this-month", from: "2026-03-01", to: "2026-03-31", wantFrom: "2026-02-01", wantTo: "2026-02-28"},
 		{period: "this-month", from: "2024-03-01", to: "2024-03-31", wantFrom: "2024-02-01", wantTo: "2024-02-29"},
 		{period: "last-month", from: "2024-02-01", to: "2024-02-29", wantFrom: "2024-01-01", wantTo: "2024-01-31"},
-		{period: "this-week", from: "2026-11-02", to: "2026-11-05", wantFrom: "2026-10-26", wantTo: "2026-11-01"},
+		{period: "today", from: "2026-11-05", to: "2026-11-05", wantFrom: "2026-11-04", wantTo: "2026-11-04"},
+		{period: "yesterday", from: "2026-11-04", to: "2026-11-04", wantFrom: "2026-11-03", wantTo: "2026-11-03"},
+		{period: "this-week", from: "2026-11-02", to: "2026-11-05", wantFrom: "2026-10-26", wantTo: "2026-10-29"},
+		{period: "last-week", from: "2026-10-26", to: "2026-11-01", wantFrom: "2026-10-19", wantTo: "2026-10-25"},
 		{period: "3-months", from: "2026-09-01", to: "2026-11-05", wantFrom: "2026-06-01", wantTo: "2026-08-31"},
-		{period: "this-year", from: "2026-01-01", to: "2026-11-05", wantFrom: "2025-01-01", wantTo: "2025-12-31"},
+		{period: "12-months", from: "2025-12-01", to: "2026-11-05", wantFrom: "2024-12-01", wantTo: "2025-11-30"},
+		{period: "this-year", from: "2026-01-01", to: "2026-11-05", wantFrom: "2025-01-01", wantTo: "2025-11-05"},
+		{period: "this-year", from: "2024-01-01", to: "2024-02-29", wantFrom: "2023-01-01", wantTo: "2023-02-28"},
+		{period: "last-year", from: "2025-01-01", to: "2025-12-31", wantFrom: "2024-01-01", wantTo: "2024-12-31"},
 		{period: "last-7-days", from: "2026-10-30", to: "2026-11-05", wantFrom: "2026-10-23", wantTo: "2026-10-29"},
+		{period: "last-30-days", from: "2026-10-07", to: "2026-11-05", wantFrom: "2026-09-07", wantTo: "2026-10-06"},
 		{custom: true, from: "2026-11-01", to: "2026-11-05", wantFrom: "2026-10-27", wantTo: "2026-10-31"},
 	} {
 		from, to := comparisonRange(tc.period, tc.from, tc.to, tc.custom)

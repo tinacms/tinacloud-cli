@@ -34,6 +34,10 @@ are not supplied explicitly.
     the comparison covers the same days in the previous month, up to its last
     day. Use `--compare-from` and `--compare-to` together to select comparison
     dates in YYYY-MM-DD format; these imply `--compare`.
+    The three- and twelve-month presets compare against the preceding three or
+    twelve full calendar months, matching the dashboard. `this-week` and
+    `this-year` compare the elapsed days with the same part of the prior period.
+    Comparison dates cannot be combined with `--compare=false`.
 
   * `status`:
     Display a project's status.

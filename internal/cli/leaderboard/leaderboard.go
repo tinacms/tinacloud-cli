@@ -57,10 +57,11 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 		Description: "Rank " + targetName + " users by activity count",
 		Flags:       flagSet,
 		Run: func(args []string) error {
-			var fromSet, toSet, compareFromSet, compareToSet bool
+			var fromSet, toSet, compareSet, compareFromSet, compareToSet bool
 			flagSet.Visit(func(f *flag.Flag) {
 				fromSet = fromSet || f.Name == "from"
 				toSet = toSet || f.Name == "to"
+				compareSet = compareSet || f.Name == "compare"
 				compareFromSet = compareFromSet || f.Name == "compare-from"
 				compareToSet = compareToSet || f.Name == "compare-to"
 			})
@@ -85,6 +86,9 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 			if compareFromSet != compareToSet {
 				return errors.New("--compare-from and --compare-to must be used together")
 			}
+			if compareFromSet && compareSet && !*compareFlag {
+				return errors.New("--compare=false cannot be combined with comparison dates")
+			}
 
 			if compareFromSet {
 				if err := utils.ValidateDateRange(*compareFromFlag, *compareToFlag); err != nil {
@@ -94,7 +98,8 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 				*compareFromFlag, *compareToFlag = comparisonRange(*periodFlag, *fromFlag, *toFlag, fromSet)
 			}
 
-			out, err := runLeaderboard(cfg, auth.TokensFromCache, *idFlag, *tinaDirFlag, *toFlag, *fromFlag, *compareFromFlag, *compareToFlag, target)
+			dates := requests.LeaderboardQuery{From: *fromFlag, To: *toFlag, CompareFrom: *compareFromFlag, CompareTo: *compareToFlag}
+			out, err := runLeaderboard(cfg, auth.TokensFromCache, *idFlag, *tinaDirFlag, target, dates)
 			if *jsonFlag {
 				if !*allFlag {
 					out.Entries = slices.DeleteFunc(out.Entries, func(a domain.LeaderboardEntry) bool {
@@ -171,6 +176,7 @@ func memberName(name string, formerMember bool) string {
 }
 
 func comparisonRange(period, from, to string, custom bool) (string, string) {
+	// The caller validates both dates before calculating the comparison.
 	start, _ := time.Parse(time.DateOnly, from)
 	end, _ := time.Parse(time.DateOnly, to)
 	previousEnd := start.AddDate(0, 0, -1)
@@ -187,9 +193,18 @@ func comparisonRange(period, from, to string, custom bool) (string, string) {
 			previousStart = start.AddDate(0, -1, 0)
 		case "3-months":
 			previousStart = start.AddDate(0, -3, 0)
-		case "12-months", "this-year", "last-year":
+		case "12-months", "last-year":
 			previousStart = start.AddDate(-1, 0, 0)
-		case "this-week", "last-week":
+		case "this-year":
+			previousStart = start.AddDate(-1, 0, 0)
+			previousEnd = time.Date(previousStart.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
+			if previousEnd.Month() != end.Month() {
+				previousEnd = previousEnd.AddDate(0, 0, -1)
+			}
+		case "this-week":
+			previousStart = start.AddDate(0, 0, -7)
+			previousEnd = end.AddDate(0, 0, -7)
+		case "last-week":
 			previousStart = start.AddDate(0, 0, -7)
 		}
 	}
@@ -201,7 +216,7 @@ func comparisonRange(period, from, to string, custom bool) (string, string) {
 	return previousStart.Format(time.DateOnly), previousEnd.Format(time.DateOnly)
 }
 
-func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir, to, from, compareFrom, compareTo string, target requests.LeaderboardTarget) (leaderboardJSONOutput, error) {
+func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir string, target requests.LeaderboardTarget, dates requests.LeaderboardQuery) (leaderboardJSONOutput, error) {
 	if id == "" {
 		if cwd, err := os.Getwd(); err == nil {
 			if tinacloudConfig, err := domain.TinaCloudConfigFromDisk(cwd, tinaDir); err == nil {
@@ -229,7 +244,7 @@ func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir,
 		return leaderboardJSONOutput{}, fmt.Errorf("failed to initialize auth client: %w", err)
 	}
 
-	leaderboard, err := requests.GetLeaderboard(cfg.TinaCloud.ContentEndpoint, tokens.AccessToken, id, to, from, compareFrom, compareTo, target)
+	leaderboard, err := requests.GetLeaderboard(cfg.TinaCloud.ContentEndpoint, tokens.AccessToken, id, target, dates)
 	if err != nil {
 		return leaderboardJSONOutput{}, err
 	}
