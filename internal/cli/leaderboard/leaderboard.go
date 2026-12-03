@@ -22,9 +22,11 @@ import (
 )
 
 type leaderboardJSONOutput struct {
-	LoggedIn bool                      `json:"loggedIn"`
-	Entries  []domain.LeaderboardEntry `json:"entries"`
-	Landing  *domain.Landing           `json:"landing,omitempty"`
+	LoggedIn    bool                      `json:"loggedIn"`
+	Entries     []domain.LeaderboardEntry `json:"entries"`
+	Landing     *domain.Landing           `json:"landing,omitempty"`
+	CompareFrom string                    `json:"compareFrom,omitempty"`
+	CompareTo   string                    `json:"compareTo,omitempty"`
 }
 
 func Command(cfg config.Config, target requests.LeaderboardTarget) *command.Command {
@@ -43,6 +45,10 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 	var allFlag = flagSet.Bool("all", false, "Include users with zero activity")
 	var periodFlag = flagSet.String("period", "", utils.PeriodHelp)
 
+	var compareFlag = flagSet.Bool("compare", false, "Compare with the previous period")
+	var compareFromFlag = flagSet.String("compare-from", "", "Comparison start date (YYYY-MM-DD)")
+	var compareToFlag = flagSet.String("compare-to", "", "Comparison end date (YYYY-MM-DD)")
+
 	var toFlag = flagSet.String("to", now.Format(time.DateOnly), "End date (YYYY-MM-DD; default today in UTC)")
 	var fromFlag = flagSet.String("from", now.AddDate(0, 0, 1-now.Day()).Format(time.DateOnly), "Start date (YYYY-MM-DD; default first day of this month in UTC)")
 
@@ -51,11 +57,14 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 		Description: "Rank " + targetName + " users by activity count",
 		Flags:       flagSet,
 		Run: func(args []string) error {
-			var fromSet, toSet bool
+			var fromSet, toSet, compareFromSet, compareToSet bool
 			flagSet.Visit(func(f *flag.Flag) {
 				fromSet = fromSet || f.Name == "from"
 				toSet = toSet || f.Name == "to"
+				compareFromSet = compareFromSet || f.Name == "compare-from"
+				compareToSet = compareToSet || f.Name == "compare-to"
 			})
+
 			if *periodFlag != "" {
 				if fromSet || toSet {
 					return errors.New("--period cannot be combined with --from or --to")
@@ -72,7 +81,20 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 			if err := utils.ValidateDateRange(*fromFlag, *toFlag); err != nil {
 				return err
 			}
-			out, err := runLeaderboard(cfg, auth.TokensFromCache, *idFlag, *tinaDirFlag, *toFlag, *fromFlag, target)
+
+			if compareFromSet != compareToSet {
+				return errors.New("--compare-from and --compare-to must be used together")
+			}
+
+			if compareFromSet {
+				if err := utils.ValidateDateRange(*compareFromFlag, *compareToFlag); err != nil {
+					return fmt.Errorf("invalid comparison range: %w", err)
+				}
+			} else if *compareFlag {
+				*compareFromFlag, *compareToFlag = comparisonRange(*periodFlag, *fromFlag, *toFlag, fromSet)
+			}
+
+			out, err := runLeaderboard(cfg, auth.TokensFromCache, *idFlag, *tinaDirFlag, *toFlag, *fromFlag, *compareFromFlag, *compareToFlag, target)
 			if *jsonFlag {
 				if !*allFlag {
 					out.Entries = slices.DeleteFunc(out.Entries, func(a domain.LeaderboardEntry) bool {
@@ -87,7 +109,13 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 
 			writer := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 
-			fmt.Fprintf(writer, "Leaderboard %s to %s\n", *fromFlag, *toFlag)
+			fmt.Fprintf(writer, "Leaderboard %s to %s", *fromFlag, *toFlag)
+
+			if out.CompareFrom != "" {
+				fmt.Fprintf(writer, " (compared with %s to %s)", out.CompareFrom, out.CompareTo)
+			}
+			fmt.Fprintln(writer)
+
 			if out.Landing != nil {
 				var names []string
 				for _, contributor := range out.Landing.Contributors {
@@ -108,7 +136,18 @@ func commandAt(cfg config.Config, target requests.LeaderboardTarget, now time.Ti
 					continue
 				}
 
-				fmt.Fprintf(writer, "\t- %d.\t%s\t%d\n", entry.Rank, memberName(entry.Name, entry.FormerMember), entry.Count)
+				fmt.Fprintf(writer, "\t- %d.\t%s\t%d", entry.Rank, memberName(entry.Name, entry.FormerMember), entry.Count)
+
+				if out.CompareFrom != "" {
+					previous := 0
+					if entry.PreviousCount != nil {
+						previous = *entry.PreviousCount
+					}
+
+					fmt.Fprintf(writer, "\t%d\t%+d", previous, entry.Count-previous)
+				}
+
+				fmt.Fprintln(writer)
 			}
 
 			err = writer.Flush()
@@ -131,7 +170,33 @@ func memberName(name string, formerMember bool) string {
 	return "Unknown member"
 }
 
-func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir, to, from string, target requests.LeaderboardTarget) (leaderboardJSONOutput, error) {
+func comparisonRange(period, from, to string, custom bool) (string, string) {
+	start, _ := time.Parse(time.DateOnly, from)
+	end, _ := time.Parse(time.DateOnly, to)
+	previousEnd := start.AddDate(0, 0, -1)
+	var previousStart time.Time
+
+	if !custom {
+		switch period {
+		case "", "this-month", "last-month":
+			previousStart = start.AddDate(0, -1, 0)
+		case "3-months":
+			previousStart = start.AddDate(0, -3, 0)
+		case "12-months", "this-year", "last-year":
+			previousStart = start.AddDate(-1, 0, 0)
+		case "this-week", "last-week":
+			previousStart = start.AddDate(0, 0, -7)
+		}
+	}
+
+	if previousStart.IsZero() {
+		previousStart = start.AddDate(0, 0, -int((end.Unix()-start.Unix())/86400)-1)
+	}
+
+	return previousStart.Format(time.DateOnly), previousEnd.Format(time.DateOnly)
+}
+
+func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir, to, from, compareFrom, compareTo string, target requests.LeaderboardTarget) (leaderboardJSONOutput, error) {
 	if id == "" {
 		if cwd, err := os.Getwd(); err == nil {
 			if tinacloudConfig, err := domain.TinaCloudConfigFromDisk(cwd, tinaDir); err == nil {
@@ -159,7 +224,7 @@ func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir,
 		return leaderboardJSONOutput{}, fmt.Errorf("failed to initialize auth client: %w", err)
 	}
 
-	leaderboard, err := requests.GetLeaderboard(cfg.TinaCloud.ContentEndpoint, tokens.AccessToken, id, to, from, target)
+	leaderboard, err := requests.GetLeaderboard(cfg.TinaCloud.ContentEndpoint, tokens.AccessToken, id, to, from, compareFrom, compareTo, target)
 	if err != nil {
 		return leaderboardJSONOutput{}, err
 	}
@@ -169,8 +234,10 @@ func runLeaderboard(cfg config.Config, loadTokens auth.TokenLoader, id, tinaDir,
 	})
 
 	return leaderboardJSONOutput{
-		LoggedIn: true,
-		Entries:  leaderboard.Entries,
-		Landing:  leaderboard.Landing,
+		LoggedIn:    true,
+		Entries:     leaderboard.Entries,
+		Landing:     leaderboard.Landing,
+		CompareFrom: leaderboard.CompareFrom,
+		CompareTo:   leaderboard.CompareTo,
 	}, nil
 }

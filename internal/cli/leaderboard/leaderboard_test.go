@@ -299,3 +299,116 @@ func TestProjectLeaderboardLanding(t *testing.T) {
 		})
 	}
 }
+
+func TestComparison(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("AppData", dir)
+	if err := auth.SaveTokens(auth.TokenCache{AccessToken: "token", RefreshToken: "refresh", ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name                         string
+		target                       requestapi.LeaderboardTarget
+		flags                        []string
+		queryFrom, queryTo, response string
+		wantComparison, wantInactive bool
+	}{
+		{name: "preset organization", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-31", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-31",`, wantComparison: true},
+		{name: "explicit project", target: requestapi.Project, flags: []string{"--compare-from", "2026-09-01", "--compare-to", "2026-09-30", "--all"}, queryFrom: "2026-09-01", queryTo: "2026-09-30", response: `"compareFrom":"2026-09-01","compareTo":"2026-09-30",`, wantComparison: true, wantInactive: true},
+		{name: "response controls columns", target: requestapi.Organization, flags: []string{"--compare"}, queryFrom: "2026-10-01", queryTo: "2026-10-31"},
+		{name: "json", target: requestapi.Project, flags: []string{"--compare", "--json"}, queryFrom: "2026-10-01", queryTo: "2026-10-31", response: `"compareFrom":"2026-10-01","compareTo":"2026-10-31",`, wantComparison: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("compareFrom") != tc.queryFrom || r.URL.Query().Get("compareTo") != tc.queryTo {
+					t.Errorf("query = %s, want %s to %s", r.URL.RawQuery, tc.queryFrom, tc.queryTo)
+				}
+
+				fmt.Fprintf(w, `{%s"entries":[{"rank":2,"name":"Bob","count":17,"previousCount":20},{"rank":1,"name":"Alice","count":42,"previousCount":30},{"rank":3,"name":"Inactive","count":0,"previousCount":5}]}`, tc.response)
+			}))
+			defer server.Close()
+
+			cfg := config.Config{}
+			cfg.TinaCloud.ContentEndpoint = server.URL
+
+			output, err := os.CreateTemp(t.TempDir(), "output")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+
+			stdout := os.Stdout
+			os.Stdout = output
+			defer func() { os.Stdout = stdout }()
+
+			idFlag := "--org-id"
+			if tc.target == requestapi.Project {
+				idFlag = "--project-id"
+			}
+
+			args := append([]string{idFlag, "11111111-1111-4111-8111-111111111111"}, tc.flags...)
+			if err := commandAt(cfg, tc.target, time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)).Dispatch(args, nil); err != nil {
+				t.Fatal(err)
+			}
+
+			data, err := os.ReadFile(output.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(data)
+
+			if strings.Contains(got, "Inactive") != tc.wantInactive {
+				t.Errorf("output = %s, inactive present = %t", got, tc.wantInactive)
+			}
+
+			if strings.Index(got, "Alice") > strings.Index(got, "Bob") {
+				t.Errorf("output = %s, want current rank order", got)
+			}
+
+			if strings.Contains(strings.Join(tc.flags, " "), "--json") {
+				if !strings.Contains(got, `"compareFrom"`) || !strings.Contains(got, `"previousCount":30`) {
+					t.Errorf("output = %s, missing comparison JSON", got)
+				}
+			} else if tc.wantComparison {
+				if !strings.Contains(got, "compared with "+tc.queryFrom+" to "+tc.queryTo) || !strings.Contains(got, "+12") || !strings.Contains(got, "-3") {
+					t.Errorf("output = %s, missing comparison", got)
+				}
+			} else if strings.Contains(got, "compared with") || strings.Contains(got, "+12") {
+				t.Errorf("output = %s, unexpected comparison", got)
+			}
+		})
+	}
+}
+
+func TestComparisonValidation(t *testing.T) {
+	for _, target := range []requestapi.LeaderboardTarget{requestapi.Organization, requestapi.Project} {
+		for _, flags := range [][]string{{"--compare-from", "2026-01-01"}, {"--compare-to", "2026-01-31"}, {"--compare-from", "2026-02-30", "--compare-to", "2026-03-01"}, {"--compare-from", "2026-03-01", "--compare-to", "2026-02-01"}} {
+			if err := Command(config.Config{}, target).Dispatch(flags, nil); err == nil || (!strings.Contains(err.Error(), "compare-from and --compare-to") && !strings.Contains(err.Error(), "invalid comparison range")) {
+				t.Errorf("Dispatch(%v) = %v, want comparison validation error", flags, err)
+			}
+		}
+	}
+}
+
+func TestComparisonRange(t *testing.T) {
+	for _, tc := range []struct {
+		period, from, to, wantFrom, wantTo string
+		custom                             bool
+	}{
+		{period: "this-month", from: "2026-11-01", to: "2026-11-05", wantFrom: "2026-10-01", wantTo: "2026-10-31"},
+		{period: "last-month", from: "2024-02-01", to: "2024-02-29", wantFrom: "2024-01-01", wantTo: "2024-01-31"},
+		{period: "this-week", from: "2026-11-02", to: "2026-11-05", wantFrom: "2026-10-26", wantTo: "2026-11-01"},
+		{period: "3-months", from: "2026-09-01", to: "2026-11-05", wantFrom: "2026-06-01", wantTo: "2026-08-31"},
+		{period: "this-year", from: "2026-01-01", to: "2026-11-05", wantFrom: "2025-01-01", wantTo: "2025-12-31"},
+		{period: "last-7-days", from: "2026-10-30", to: "2026-11-05", wantFrom: "2026-10-23", wantTo: "2026-10-29"},
+		{custom: true, from: "2026-11-01", to: "2026-11-05", wantFrom: "2026-10-27", wantTo: "2026-10-31"},
+	} {
+		from, to := comparisonRange(tc.period, tc.from, tc.to, tc.custom)
+		if from != tc.wantFrom || to != tc.wantTo {
+			t.Errorf("comparisonRange(%s, %s, %s) = %s, %s; want %s, %s", tc.period, tc.from, tc.to, from, to, tc.wantFrom, tc.wantTo)
+		}
+	}
+}

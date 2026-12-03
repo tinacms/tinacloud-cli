@@ -18,13 +18,22 @@ const (
 	Organization LeaderboardTarget = "org"
 )
 
-func GetLeaderboard(endpoint, accessToken, id, to, from string, target LeaderboardTarget) (domain.GetLeaderboardResponse, error) {
+func GetLeaderboard(endpoint, accessToken, id, to, from, compareFrom, compareTo string, target LeaderboardTarget) (domain.GetLeaderboardResponse, error) {
+	if (compareFrom == "") != (compareTo == "") {
+		return domain.GetLeaderboardResponse{}, fmt.Errorf("compareFrom and compareTo must be used together")
+	}
+
 	id, err := canonicalID(id)
 	if err != nil {
 		return domain.GetLeaderboardResponse{}, err
 	}
 
 	query := url.Values{"to": {to}, "from": {from}}
+	if compareFrom != "" {
+		query.Set("compareFrom", compareFrom)
+		query.Set("compareTo", compareTo)
+	}
+
 	req, err := http.NewRequest(
 		http.MethodGet,
 		fmt.Sprintf("%s/leaderboard/%s/%s?%s", endpoint, target, id, query.Encode()),
