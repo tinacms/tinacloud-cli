@@ -62,6 +62,33 @@ func TestDispatch(t *testing.T) {
 	}
 }
 
+func TestDispatchSuggestsCommands(t *testing.T) {
+	root := &Command{SubCommands: []*Command{
+		{Name: "project", SubCommands: []*Command{{Name: "create"}, {Name: "list"}}},
+		{Name: "cat"},
+		{Name: "car"},
+	}}
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "missing letter", args: []string{"projet"}, want: "unrecognized command \"projet\"\n\nDid you mean?\n  project"},
+		{name: "transposed letters", args: []string{"proejct"}, want: "unrecognized command \"proejct\"\n\nDid you mean?\n  project"},
+		{name: "nested command", args: []string{"project", "crete"}, want: "unrecognized command \"crete\"\n\nDid you mean?\n  create"},
+		{name: "ties", args: []string{"cap"}, want: "unrecognized command \"cap\"\n\nDid you mean?\n  cat\n  car"},
+		{name: "no close match", args: []string{"nonsense"}, want: "unrecognized command \"nonsense\""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := root.Dispatch(tc.args, nil)
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("Dispatch(%v) = %v, want %q", tc.args, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestDispatchDoesNotRunOnTrailingHelpOrArguments(t *testing.T) {
 	tests := []struct {
 		name    string

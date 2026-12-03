@@ -51,15 +51,15 @@ func (c *Command) Dispatch(args []string, path []string) error {
 		return c.Run(args)
 	}
 
-	name, rest := args[0], args[1:]
+	command, rest := args[0], args[1:]
 
-	if name == "-h" || name == "--help" {
+	if command == "-h" || command == "--help" {
 		c.PrintUsage(os.Stdout, path)
 		return nil
 	}
 
 	for _, sub := range c.SubCommands {
-		if sub.Name == name {
+		if sub.Name == command {
 			return sub.Dispatch(rest, append(path, sub.Name))
 		}
 	}
@@ -73,7 +73,71 @@ func (c *Command) Dispatch(args []string, path []string) error {
 	}
 
 	c.PrintUsage(os.Stderr, path)
-	return fmt.Errorf("unrecognized command %q", name)
+
+	message := fmt.Sprintf("unrecognized command %q", command)
+
+	var suggestions []string
+
+	// Allow up to two edits.
+	best := 2
+
+	// Use at most one edit for short commands to avoid unrelated suggestions.
+	if len(command) < 4 {
+		best = 1
+	}
+
+	for _, sub := range c.SubCommands {
+		distance := editDistance(command, sub.Name)
+		if distance < best {
+			best = distance
+			suggestions = nil
+		}
+
+		if distance == best {
+			suggestions = append(suggestions, sub.Name)
+		}
+	}
+
+	if len(suggestions) > 0 {
+		message += "\n\nDid you mean?\n  " + strings.Join(suggestions, "\n  ")
+	}
+
+	return fmt.Errorf("%s", message)
+}
+
+// Optimal string alignment.
+// https://cacr.uwaterloo.ca/techreports/2013/cacr2013-10.pdf#page=15
+func editDistance(a, b string) int {
+	if len(a)-len(b) > 2 || len(b)-len(a) > 2 {
+		return 3
+	}
+
+	d := make([][]int, len(a)+1)
+	for i := range d {
+		d[i] = make([]int, len(b)+1)
+		d[i][0] = i
+	}
+
+	for j := range d[0] {
+		d[0][j] = j
+	}
+
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
+			cost := 0
+
+			if a[i-1] != b[j-1] {
+				cost = 1
+			}
+
+			d[i][j] = min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				d[i][j] = min(d[i][j], d[i-2][j-2]+1)
+			}
+		}
+	}
+
+	return d[len(a)][len(b)]
 }
 
 func helpRequested(args []string) bool {
