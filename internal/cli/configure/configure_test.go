@@ -42,6 +42,11 @@ func TestRepoSlugFromURL(t *testing.T) {
 			want:    "tinacms/tinacloud-cli",
 		},
 		{
+			name:    "api form stored by the dashboard",
+			repoURL: "https://api.github.com/repos/tinacms/tinacloud-cli",
+			want:    "tinacms/tinacloud-cli",
+		},
+		{
 			name:    "fewer than two path segments",
 			repoURL: "tinacloud-cli",
 			want:    "",
