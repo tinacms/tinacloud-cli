@@ -78,12 +78,9 @@ func runCreate(cfg config.Config, openURL func(string) error, allowPrompt bool, 
 	if repoURL == "" {
 		return createJSONOutput{}, errors.New("repo url is required")
 	}
-	repoUrl, err := url.Parse(repoURL)
+	repoURL, err := normalizeRepoURL(repoURL)
 	if err != nil {
-		return createJSONOutput{}, fmt.Errorf("repo url is invalid: %w", err)
-	}
-	if repoUrl.Scheme != "https" || repoUrl.Host != "github.com" {
-		return createJSONOutput{}, errors.New("repo url is invalid: host must be https://github.com")
+		return createJSONOutput{}, err
 	}
 
 	tokens, err := auth.TokensFromCache(cfg)
